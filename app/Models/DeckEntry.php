@@ -28,6 +28,11 @@ class DeckEntry extends Model
         return $this->belongsTo(Deck::class);
     }
 
+    public function progress(): HasMany
+    {
+        return $this->hasMany(UserEntryProgress::class, 'deck_entry_id');
+    }
+
     public function markAssignments(): HasMany
     {
         return $this->hasMany(EntryMarkAssignment::class);

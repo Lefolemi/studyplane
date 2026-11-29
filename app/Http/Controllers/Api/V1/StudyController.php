@@ -1,0 +1,408 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Models\Deck;
+use App\Models\DeckEntry;
+use App\Models\EntryMarkAssignment;
+use App\Models\StudySession;
+use App\Models\UserEntryProgress;
+use App\Services\StudyTelemetryService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+class StudyController extends Controller
+{
+    public function __construct(private StudyTelemetryService $telemetry) {}
+
+    /**
+     * Start a single-deck or mixed-deck study session (Homogeneous Mode Enforced).
+     */
+    public function start(Request $request)
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'deck_ids' => ['required', 'array', 'min:1', 'max:10'],
+            'deck_ids.*' => ['integer', 'distinct'],
+            'shuffle' => ['nullable', 'boolean'],
+            'due_only' => ['nullable', 'boolean'],
+            'mark_ids' => ['nullable', 'array', 'max:15'],
+            'mark_ids.*' => ['integer'],
+        ]);
+
+        $decks = Deck::whereIn('id', $validated['deck_ids'])
+            ->where(function ($q) use ($user) {
+                $q->where('user_id', $user->id)
+                  ->orWhere(fn ($pub) => $pub->where('visibility', 'public')->where('is_quarantined', false));
+            })
+            ->get();
+
+        if ($decks->count() !== count($validated['deck_ids'])) {
+            throw ValidationException::withMessages([
+                'deck_ids' => 'One or more selected decks do not exist or are inaccessible.',
+            ]);
+        }
+
+        // Enforce homogeneous mode across all mixed decks
+        $modes = $decks->pluck('mode')->unique();
+        if ($modes->count() > 1) {
+            throw ValidationException::withMessages([
+                'deck_ids' => 'Cannot mix Quiz and Flashcard decks in the same session.',
+            ]);
+        }
+
+        $mode = $modes->first();
+
+        $entriesQuery = DeckEntry::whereIn('deck_id', $decks->pluck('id'))
+            ->with([
+                'deck:id,title,mode',
+                'markAssignments' => fn ($q) => $q->where('user_id', $user->id),
+                'progress' => fn ($q) => $q->where('user_id', $user->id),
+            ])
+            ->orderBy('deck_id')
+            ->orderBy('sort_order');
+
+        $filterType = 'all';
+        $filterMarkId = null;
+
+        if (! empty($validated['mark_ids'])) {
+            $filterType = 'mark';
+            $filterMarkId = $validated['mark_ids'][0];
+            $entriesQuery->whereHas('markAssignments', function ($q) use ($user, $validated) {
+                $q->where('user_id', $user->id)->whereIn('user_mark_id', $validated['mark_ids']);
+            });
+        } elseif ($mode === 'flashcard' && ! empty($validated['due_only'])) {
+            $filterType = 'due';
+            $entriesQuery->where(function ($q) use ($user) {
+                $q->whereDoesntHave('progress', fn ($sub) => $sub->where('user_id', $user->id))
+                  ->orWhereHas('progress', fn ($sub) => $sub->where('user_id', $user->id)->where('next_review_at', '<=', now()));
+            });
+        }
+
+        $entries = $entriesQuery->get();
+
+        if ($entries->isEmpty()) {
+            throw ValidationException::withMessages([
+                'deck_ids' => 'No study entries match your selected filters.',
+            ]);
+        }
+
+        if ($validated['shuffle'] ?? true) {
+            $entries = $entries->shuffle()->values();
+        }
+
+        $session = StudySession::create([
+            'user_id' => $user->id,
+            'mode' => $mode,
+            'source_deck_ids' => $decks->pluck('id')->values()->all(),
+            'filter_type' => $filterType,
+            'filter_mark_id' => $filterMarkId,
+            'total_entries' => $entries->count(),
+            'correct_count' => 0,
+            'wrong_count' => 0,
+            'max_streak' => 0,
+            'score_points' => 0,
+            'duration_seconds' => 0,
+            'started_at' => now(),
+        ]);
+
+        // Sanitize payload: hide quiz correct_answer until graded
+        $sanitizedEntries = $entries->map(function (DeckEntry $entry) use ($mode) {
+            $data = [
+                'id' => $entry->id,
+                'deck_id' => $entry->deck_id,
+                'deck_title' => $entry->deck->title,
+                'entry_type' => $entry->entry_type,
+                'prompt' => $entry->prompt,
+                'time_limit_seconds' => $entry->time_limit_seconds,
+                'marks' => $entry->markAssignments->pluck('user_mark_id')->values(),
+                'progress' => $entry->progress->first(),
+            ];
+
+            if ($mode === 'flashcard') {
+                $data['back_content'] = $entry->back_content;
+                $data['explanation'] = $entry->explanation;
+            } else {
+                $data['options'] = $entry->options;
+            }
+
+            return $data;
+        });
+
+        return response()->json([
+            'session' => $session,
+            'entries' => $sanitizedEntries,
+        ], 201);
+    }
+
+    /**
+     * SM-2 Spaced Repetition Rating for a Flashcard entry.
+     */
+    public function rateFlashcard(Request $request, StudySession $session)
+    {
+        $user = $request->user();
+        abort_unless($session->user_id === $user->id && $session->mode === 'flashcard', 403);
+
+        $validated = $request->validate([
+            'deck_entry_id' => ['required', 'integer'],
+            'rating' => ['required', Rule::in(['again', 'hard', 'good', 'easy'])],
+            'seconds_spent' => ['nullable', 'integer', 'min:0', 'max:3600'],
+        ]);
+
+        $entry = DeckEntry::where('id', $validated['deck_entry_id'])
+            ->whereIn('deck_id', $session->source_deck_ids)
+            ->firstOrFail();
+
+        $qualityMap = ['again' => 1, 'hard' => 3, 'good' => 4, 'easy' => 5];
+        $q = $qualityMap[$validated['rating']];
+
+        $progress = UserEntryProgress::firstOrNew([
+            'user_id' => $user->id,
+            'deck_entry_id' => $entry->id,
+        ]);
+
+        $ef = $progress->ease_factor ?? 2.50;
+        $reps = $progress->repetitions ?? 0;
+        $interval = $progress->interval_days ?? 0;
+
+        if ($q < 3) {
+            $reps = 0;
+            $interval = 0;
+            $mastery = 'learning';
+        } else {
+            if ($reps === 0) {
+                $interval = 1;
+            } elseif ($reps === 1) {
+                $interval = 6;
+            } else {
+                $interval = (int) round($interval * $ef);
+            }
+
+            if ($validated['rating'] === 'hard') {
+                $interval = max(1, (int) round($interval * 0.8));
+            } elseif ($validated['rating'] === 'easy') {
+                $interval = (int) round($interval * 1.3);
+            }
+
+            $reps += 1;
+            $mastery = ($reps >= 3 && $interval >= 14) ? 'mastered' : 'learning';
+        }
+
+        $ef = max(1.30, round($ef + (0.1 - (5 - $q) * (0.08 + (5 - $q) * 0.02)), 2));
+
+        $progress->fill([
+            'deck_id' => $entry->deck_id,
+            'ease_factor' => $ef,
+            'interval_days' => $interval,
+            'repetitions' => $reps,
+            'mastery_level' => $mastery,
+            'last_reviewed_at' => now(),
+            'next_review_at' => $interval === 0 ? now() : now()->addDays($interval),
+        ])->save();
+
+        $secondsSpent = (int) ($validated['seconds_spent'] ?? 5);
+
+        if ($q >= 3) {
+            $session->increment('correct_count');
+        } else {
+            $session->increment('wrong_count');
+        }
+        $session->increment('duration_seconds', $secondsSpent);
+
+        $answeredSoFar = $session->correct_count + $session->wrong_count;
+        if ($answeredSoFar >= $session->total_entries && ! $session->completed_at) {
+            $session->update(['completed_at' => now()]);
+        }
+
+        $this->telemetry->recordActivity($user, 'flashcard', 1, $secondsSpent);
+
+        return response()->json([
+            'message' => 'Flashcard rated (' . $validated['rating'] . ').',
+            'progress' => $progress,
+            'session' => $session->fresh(),
+            'streak' => [
+                'current_streak' => $user->fresh()->current_streak,
+                'longest_streak' => $user->fresh()->longest_streak,
+            ],
+        ]);
+    }
+
+    /**
+     * Grade a completed Quiz session & optionally convert ephemeral flags to a persistent Mark.
+     */
+    public function submitQuiz(Request $request, StudySession $session)
+    {
+        $user = $request->user();
+        abort_unless($session->user_id === $user->id && $session->mode === 'quiz', 403);
+
+        if ($session->completed_at) {
+            throw ValidationException::withMessages([
+                'session' => 'This quiz session has already been graded.',
+            ]);
+        }
+
+        $validated = $request->validate([
+            'answers' => ['required', 'array', 'min:1'],
+            'answers.*.deck_entry_id' => ['required', 'integer'],
+            'answers.*.answer' => ['nullable'],
+            'flagged_entry_ids' => ['nullable', 'array'],
+            'flagged_entry_ids.*' => ['integer'],
+            'convert_flags_to_mark_id' => ['nullable', 'integer'],
+            'seconds_spent' => ['nullable', 'integer', 'min:1', 'max:7200'],
+        ]);
+
+        $entries = DeckEntry::whereIn('deck_id', $session->source_deck_ids)
+            ->get()
+            ->keyBy('id');
+
+        $submittedMap = collect($validated['answers'])->keyBy('deck_entry_id');
+        $flaggedSet = array_flip($validated['flagged_entry_ids'] ?? []);
+
+        $results = [];
+        $correctCount = 0;
+        $wrongCount = 0;
+        $currentRun = 0;
+        $maxStreak = 0;
+
+        DB::transaction(function () use (
+            $user, $session, $entries, $submittedMap, $flaggedSet, $validated,
+            &$results, &$correctCount, &$wrongCount, &$currentRun, &$maxStreak
+        ) {
+            foreach ($entries as $entryId => $entry) {
+                $userAnswer = $submittedMap->get($entryId)['answer'] ?? null;
+                $isCorrect = $this->gradeEntry($entry, $userAnswer);
+
+                if ($isCorrect) {
+                    $correctCount++;
+                    $currentRun++;
+                    $maxStreak = max($maxStreak, $currentRun);
+                } else {
+                    $wrongCount++;
+                    $currentRun = 0;
+                }
+
+                $progress = UserEntryProgress::firstOrNew([
+                    'user_id' => $user->id,
+                    'deck_entry_id' => $entry->id,
+                ]);
+
+                $reps = $isCorrect ? ($progress->repetitions ?? 0) + 1 : 0;
+                $progress->fill([
+                    'deck_id' => $entry->deck_id,
+                    'repetitions' => $reps,
+                    'mastery_level' => $reps >= 2 ? 'mastered' : ($isCorrect ? 'learning' : 'new'),
+                    'last_reviewed_at' => now(),
+                ])->save();
+
+                $results[] = [
+                    'deck_entry_id' => $entry->id,
+                    'entry_type' => $entry->entry_type,
+                    'prompt' => $entry->prompt,
+                    'user_answer' => $userAnswer,
+                    'correct_answer' => $entry->correct_answer,
+                    'is_correct' => $isCorrect,
+                    'explanation' => $entry->explanation,
+                    'was_flagged' => isset($flaggedSet[$entryId]),
+                ];
+            }
+
+            $session->update([
+                'correct_count' => $correctCount,
+                'wrong_count' => $wrongCount,
+                'max_streak' => $maxStreak,
+                'score_points' => $correctCount * 100,
+                'duration_seconds' => (int) ($validated['seconds_spent'] ?? 60),
+                'completed_at' => now(),
+            ]);
+        });
+
+        // Optional: Convert ephemeral session flags into a persistent UserMark
+        $convertedCount = 0;
+        if (! empty($validated['flagged_entry_ids']) && ! empty($validated['convert_flags_to_mark_id'])) {
+            $mark = $user->marks()->where('id', $validated['convert_flags_to_mark_id'])->first();
+            if ($mark) {
+                foreach ($validated['flagged_entry_ids'] as $flaggedId) {
+                    if ($entries->has($flaggedId)) {
+                        EntryMarkAssignment::firstOrCreate([
+                            'user_id' => $user->id,
+                            'user_mark_id' => $mark->id,
+                            'deck_entry_id' => $flaggedId,
+                        ], ['created_at' => now()]);
+                        $convertedCount++;
+                    }
+                }
+            }
+        }
+
+        $this->telemetry->recordActivity($user, 'quiz', $entries->count(), (int) ($validated['seconds_spent'] ?? 60));
+
+        $scorePercent = $entries->count() > 0 ? round(($correctCount / $entries->count()) * 100, 1) : 0;
+
+        return response()->json([
+            'message' => 'Quiz graded.',
+            'score' => [
+                'correct' => $correctCount,
+                'wrong' => $wrongCount,
+                'total' => $entries->count(),
+                'percent' => $scorePercent,
+                'max_streak' => $maxStreak,
+                'score_points' => $correctCount * 100,
+            ],
+            'converted_flags_count' => $convertedCount,
+            'streak' => [
+                'current_streak' => $user->fresh()->current_streak,
+                'longest_streak' => $user->fresh()->longest_streak,
+            ],
+            'results' => $results,
+        ]);
+    }
+
+    private function gradeEntry(DeckEntry $entry, mixed $userAnswer): bool
+    {
+        if ($userAnswer === null || $userAnswer === '') {
+            return false;
+        }
+
+        return match ($entry->entry_type) {
+            'mcq' => is_numeric($userAnswer) && (int) $userAnswer === (int) $entry->correct_answer,
+            'multi_select' => $this->gradeMultiSelect($entry->correct_answer, $userAnswer),
+            'true_false' => filter_var($userAnswer, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) === (bool) $entry->correct_answer,
+            'short_answer' => $this->gradeShortAnswer($entry->correct_answer, $userAnswer),
+            default => false,
+        };
+    }
+
+    private function gradeMultiSelect(mixed $expected, mixed $actual): bool
+    {
+        if (! is_array($expected) || ! is_array($actual)) {
+            return false;
+        }
+
+        $exp = array_values(array_unique(array_map('intval', $expected)));
+        $act = array_values(array_unique(array_map('intval', $actual)));
+        sort($exp);
+        sort($act);
+
+        return $exp === $act;
+    }
+
+    private function gradeShortAnswer(mixed $acceptedList, mixed $actual): bool
+    {
+        if (! is_array($acceptedList) || ! is_string($actual)) {
+            return false;
+        }
+
+        $normalizedActual = mb_strtolower(trim($actual));
+        foreach ($acceptedList as $accepted) {
+            if (mb_strtolower(trim((string) $accepted)) === $normalizedActual) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

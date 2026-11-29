@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\StudyController;
 use App\Http\Controllers\DeckController;
 use App\Http\Controllers\EditorController;
 use App\Http\Controllers\FolderController;
@@ -40,5 +41,10 @@ Route::prefix('v1')->group(function () {
         Route::patch('/decks/{deck}/pin', [DeckController::class, 'togglePin']);
         Route::patch('/decks/{deck}/folder', [DeckController::class, 'moveFolder']);
         Route::delete('/decks/{deck}', [DeckController::class, 'destroy']);
+
+        // Polymorphic Study & Assessment Engine
+        Route::post('/study/sessions', [StudyController::class, 'start']);
+        Route::post('/study/sessions/{session}/rate', [StudyController::class, 'rateFlashcard']);
+        Route::post('/study/sessions/{session}/submit-quiz', [StudyController::class, 'submitQuiz']);
     });
 });
