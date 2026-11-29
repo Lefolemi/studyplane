@@ -63,6 +63,13 @@ class EditorController extends Controller
             return $deck;
         });
 
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Deck saved (' . strtoupper($deck->visibility) . ').',
+                'deck' => $deck->load(['entries' => fn ($q) => $q->orderBy('sort_order')]),
+            ], 201);
+        }
+
         return redirect()->route('editor.edit', $deck->id)
             ->with('success', 'Deck saved (' . strtoupper($deck->visibility) . ').');
     }
@@ -95,6 +102,13 @@ class EditorController extends Controller
 
             $this->syncEntries($deck, $validated['entries']);
         });
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Deck updated (' . strtoupper($deck->visibility) . ').',
+                'deck' => $deck->fresh()->load(['entries' => fn ($q) => $q->orderBy('sort_order')]),
+            ]);
+        }
 
         return back()->with('success', 'Deck updated (' . strtoupper($deck->visibility) . ').');
     }

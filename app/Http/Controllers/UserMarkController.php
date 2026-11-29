@@ -15,6 +15,13 @@ class UserMarkController extends Controller
         $user = $request->user();
 
         if ($user->marks()->count() >= 15) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'You can create a maximum of 15 custom marks.',
+                    'errors' => ['name' => ['You can create a maximum of 15 custom marks.']],
+                ], 422);
+            }
+
             return back()->withErrors(['name' => 'You can create a maximum of 15 custom marks.']);
         }
 
@@ -28,11 +35,18 @@ class UserMarkController extends Controller
 
         $maxOrder = $user->marks()->max('sort_order') ?? 0;
 
-        $user->marks()->create([
+        $mark = $user->marks()->create([
             'name' => strip_tags($validated['name']),
             'color' => strtoupper($validated['color']),
             'sort_order' => $maxOrder + 1,
         ]);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Mark created.',
+                'mark' => $mark,
+            ], 201);
+        }
 
         return back()->with('success', 'Mark created.');
     }
@@ -54,6 +68,13 @@ class UserMarkController extends Controller
             'color' => strtoupper($validated['color']),
         ]);
 
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Mark updated.',
+                'mark' => $mark,
+            ]);
+        }
+
         return back()->with('success', 'Mark updated.');
     }
 
@@ -62,6 +83,12 @@ class UserMarkController extends Controller
         abort_unless($mark->user_id === $request->user()->id, 403);
 
         $mark->delete();
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Mark deleted.',
+            ]);
+        }
 
         return back()->with('success', 'Mark deleted.');
     }
@@ -92,12 +119,23 @@ class UserMarkController extends Controller
 
         if ($existing) {
             $existing->delete();
+            $attached = false;
         } else {
             EntryMarkAssignment::create([
                 'user_id' => $user->id,
                 'user_mark_id' => $mark->id,
                 'deck_entry_id' => $entry->id,
                 'created_at' => now(),
+            ]);
+            $attached = true;
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $attached ? 'Mark attached to entry.' : 'Mark detached from entry.',
+                'attached' => $attached,
+                'user_mark_id' => $mark->id,
+                'deck_entry_id' => $entry->id,
             ]);
         }
 

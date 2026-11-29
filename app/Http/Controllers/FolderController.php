@@ -16,11 +16,18 @@ class FolderController extends Controller
 
         $maxOrder = $request->user()->folders()->max('sort_order') ?? 0;
 
-        $request->user()->folders()->create([
+        $folder = $request->user()->folders()->create([
             'name' => strip_tags($validated['name']),
             'color' => $validated['color'] ?? '#4F46E5',
             'sort_order' => $maxOrder + 1,
         ]);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Folder created.',
+                'folder' => $folder,
+            ], 201);
+        }
 
         return back()->with('success', 'Folder created.');
     }
@@ -39,6 +46,13 @@ class FolderController extends Controller
             'color' => $validated['color'] ?? $folder->color,
         ]);
 
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Folder updated.',
+                'folder' => $folder,
+            ]);
+        }
+
         return back()->with('success', 'Folder updated.');
     }
 
@@ -48,6 +62,12 @@ class FolderController extends Controller
 
         // Foreign key ON DELETE SET NULL automatically moves decks to Unfiled
         $folder->delete();
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Folder deleted; decks moved to Unfiled.',
+            ]);
+        }
 
         return back()->with('success', 'Folder deleted; decks moved to Unfiled.');
     }

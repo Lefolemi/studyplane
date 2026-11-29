@@ -48,10 +48,10 @@ class DeckController extends Controller
 
         $decks = $query->get()->map(function (Deck $deck) use ($user) {
             $dueCount = $deck->mode === 'flashcard'
-                ? $deck->entries()->whereDoesntHave('progress', fn ($q) => $q->where('user_id', $user->id))
-                    ->orWhereHas('progress', fn ($q) => $q->where('user_id', $user->id)->where('next_review_at', '<=', now()))
-                    ->where('deck_id', $deck->id)
-                    ->count()
+                ? $deck->entries()->where(function ($q) use ($user) {
+                    $q->whereDoesntHave('progress', fn ($sub) => $sub->where('user_id', $user->id))
+                      ->orWhereHas('progress', fn ($sub) => $sub->where('user_id', $user->id)->where('next_review_at', '<=', now()));
+                })->count()
                 : 0;
 
             $masteredCount = $deck->progress()
@@ -77,12 +77,18 @@ class DeckController extends Controller
                 ->get(['id', 'deck_id', 'entry_type', 'prompt', 'back_content']);
         }
 
-        return Inertia::render('Decks/Index', [
+        $payload = [
             'decks' => $decks,
             'folders' => $user->folders()->get(['id', 'name', 'color', 'sort_order']),
             'markedEntries' => $markedEntries,
             'filters' => $request->only(['folder_id', 'mode', 'visibility', 'tag', 'mark_id']),
-        ]);
+        ];
+
+        if ($request->expectsJson()) {
+            return response()->json($payload);
+        }
+
+        return Inertia::render('Decks/Index', $payload);
     }
 
     public function show(Request $request, Deck $deck)
@@ -96,10 +102,16 @@ class DeckController extends Controller
             'entries.markAssignments' => fn ($q) => $q->where('user_id', $user->id),
         ]);
 
-        return Inertia::render('Decks/Show', [
+        $payload = [
             'deck' => $deck,
             'folders' => $user->folders()->get(['id', 'name', 'color']),
-        ]);
+        ];
+
+        if ($request->expectsJson()) {
+            return response()->json($payload);
+        }
+
+        return Inertia::render('Decks/Show', $payload);
     }
 
     public function togglePin(Request $request, Deck $deck)
@@ -107,6 +119,13 @@ class DeckController extends Controller
         abort_unless($deck->user_id === $request->user()->id, 403);
 
         $deck->update(['is_pinned' => ! $deck->is_pinned]);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $deck->is_pinned ? 'Deck pinned.' : 'Deck unpinned.',
+                'is_pinned' => $deck->is_pinned,
+            ]);
+        }
 
         return back();
     }
@@ -128,6 +147,13 @@ class DeckController extends Controller
 
         $deck->update(['folder_id' => $validated['folder_id'] ?? null]);
 
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Deck folder updated.',
+                'deck' => $deck->load('folder:id,name,color'),
+            ]);
+        }
+
         return back()->with('success', 'Deck folder updated.');
     }
 
@@ -144,6 +170,12 @@ class DeckController extends Controller
                 ->update(['sort_order' => $index + 1]);
         }
 
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Decks reordered.',
+            ]);
+        }
+
         return back();
     }
 
@@ -152,6 +184,12 @@ class DeckController extends Controller
         abort_unless($deck->user_id === $request->user()->id, 403);
 
         $deck->delete();
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Deck deleted.',
+            ]);
+        }
 
         return redirect()->route('decks.index')->with('success', 'Deck deleted.');
     }
