@@ -29,10 +29,30 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        $user = $request->user();
+
         return [
             ...parent::share($request),
             'auth' => [
-                'user' => $request->user(),
+                'user' => $user ? [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'username' => $user->username,
+                    'email' => $user->email,
+                    'role' => $user->role,
+                    'is_verified' => $user->hasVerifiedEmail(),
+                    'tier' => $user->isAdmin() ? 3 : ($user->hasVerifiedEmail() ? 2 : 1),
+                    'theme_preference' => $user->theme_preference,
+                    'timezone' => $user->timezone,
+                    'current_streak' => $user->current_streak,
+                    'longest_streak' => $user->longest_streak,
+                    'marks' => $user->marks()->get(['id', 'name', 'color', 'sort_order']),
+                    'unread_notifications_count' => $user->unreadNotifications()->count(),
+                ] : null,
+            ],
+            'flash' => [
+                'success' => fn () => $request->session()->get('success'),
+                'error' => fn () => $request->session()->get('error'),
             ],
         ];
     }
