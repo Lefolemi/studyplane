@@ -1,0 +1,158 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Deck;
+use App\Models\DeckEntry;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+
+class DeckController extends Controller
+{
+    public function index(Request $request)
+    {
+        $user = $request->user();
+
+        $query = Deck::where('user_id', $user->id)
+            ->with(['folder:id,name,color'])
+            ->orderByDesc('is_pinned')
+            ->orderBy('sort_order')
+            ->orderByDesc('updated_at');
+
+        if ($request->filled('folder_id')) {
+            if ($request->folder_id === 'unfiled') {
+                $query->whereNull('folder_id');
+            } else {
+                $query->where('folder_id', (int) $request->folder_id);
+            }
+        }
+
+        if ($request->filled('mode')) {
+            $query->where('mode', $request->mode);
+        }
+
+        if ($request->filled('visibility')) {
+            $query->where('visibility', $request->visibility);
+        }
+
+        if ($request->filled('tag')) {
+            $query->whereJsonContains('tags', strtolower($request->tag));
+        }
+
+        if ($request->filled('mark_id')) {
+            $markId = (int) $request->mark_id;
+            $query->whereHas('entries.markAssignments', function ($q) use ($user, $markId) {
+                $q->where('user_id', $user->id)->where('user_mark_id', $markId);
+            });
+        }
+
+        $decks = $query->get()->map(function (Deck $deck) use ($user) {
+            $dueCount = $deck->mode === 'flashcard'
+                ? $deck->entries()->whereDoesntHave('progress', fn ($q) => $q->where('user_id', $user->id))
+                    ->orWhereHas('progress', fn ($q) => $q->where('user_id', $user->id)->where('next_review_at', '<=', now()))
+                    ->where('deck_id', $deck->id)
+                    ->count()
+                : 0;
+
+            $masteredCount = $deck->progress()
+                ->where('user_id', $user->id)
+                ->where('mastery_level', 'mastered')
+                ->count();
+
+            $deck->due_count = $dueCount;
+            $deck->mastery_percent = $deck->entries_count > 0
+                ? round(($masteredCount / $deck->entries_count) * 100)
+                : 0;
+
+            return $deck;
+        });
+
+        // Also fetch marked entries if a mark filter is active
+        $markedEntries = [];
+        if ($request->filled('mark_id')) {
+            $markId = (int) $request->mark_id;
+            $markedEntries = DeckEntry::whereHas('deck', fn ($q) => $q->where('user_id', $user->id))
+                ->whereHas('markAssignments', fn ($q) => $q->where('user_id', $user->id)->where('user_mark_id', $markId))
+                ->with(['deck:id,title,mode'])
+                ->get(['id', 'deck_id', 'entry_type', 'prompt', 'back_content']);
+        }
+
+        return Inertia::render('Decks/Index', [
+            'decks' => $decks,
+            'folders' => $user->folders()->get(['id', 'name', 'color', 'sort_order']),
+            'markedEntries' => $markedEntries,
+            'filters' => $request->only(['folder_id', 'mode', 'visibility', 'tag', 'mark_id']),
+        ]);
+    }
+
+    public function show(Request $request, Deck $deck)
+    {
+        abort_unless($deck->user_id === $request->user()->id, 403);
+
+        $user = $request->user();
+        $deck->load([
+            'folder:id,name,color',
+            'entries' => fn ($q) => $q->orderBy('sort_order'),
+            'entries.markAssignments' => fn ($q) => $q->where('user_id', $user->id),
+        ]);
+
+        return Inertia::render('Decks/Show', [
+            'deck' => $deck,
+            'folders' => $user->folders()->get(['id', 'name', 'color']),
+        ]);
+    }
+
+    public function togglePin(Request $request, Deck $deck)
+    {
+        abort_unless($deck->user_id === $request->user()->id, 403);
+
+        $deck->update(['is_pinned' => ! $deck->is_pinned]);
+
+        return back();
+    }
+
+    public function moveFolder(Request $request, Deck $deck)
+    {
+        abort_unless($deck->user_id === $request->user()->id, 403);
+
+        $validated = $request->validate([
+            'folder_id' => ['nullable', 'integer'],
+        ]);
+
+        if (! empty($validated['folder_id'])) {
+            abort_unless(
+                $request->user()->folders()->where('id', $validated['folder_id'])->exists(),
+                403
+            );
+        }
+
+        $deck->update(['folder_id' => $validated['folder_id'] ?? null]);
+
+        return back()->with('success', 'Deck folder updated.');
+    }
+
+    public function reorder(Request $request)
+    {
+        $validated = $request->validate([
+            'ordered_ids' => ['required', 'array'],
+            'ordered_ids.*' => ['integer'],
+        ]);
+
+        foreach ($validated['ordered_ids'] as $index => $deckId) {
+            Deck::where('id', $deckId)
+                ->where('user_id', $request->user()->id)
+                ->update(['sort_order' => $index + 1]);
+        }
+
+        return back();
+    }
+
+    public function destroy(Request $request, Deck $deck)
+    {
+        abort_unless($deck->user_id === $request->user()->id, 403);
+
+        $deck->delete();
+
+        return redirect()->route('decks.index')->with('success', 'Deck deleted.');
+    }
+}

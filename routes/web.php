@@ -1,6 +1,10 @@
 <?php
 
+use App\Http\Controllers\DeckController;
+use App\Http\Controllers\EditorController;
+use App\Http\Controllers\FolderController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\UserMarkController;
 use App\Http\Controllers\UserPreferenceController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
@@ -22,6 +26,31 @@ Route::get('/dashboard', function () {
 Route::middleware('auth')->group(function () {
     Route::patch('/user/preferences', [UserPreferenceController::class, 'update'])->name('user.preferences.update');
 
+    // Folders & Custom Marks
+    Route::post('/folders', [FolderController::class, 'store'])->name('folders.store');
+    Route::patch('/folders/{folder}', [FolderController::class, 'update'])->name('folders.update');
+    Route::delete('/folders/{folder}', [FolderController::class, 'destroy'])->name('folders.destroy');
+
+    Route::post('/marks', [UserMarkController::class, 'store'])->name('marks.store');
+    Route::patch('/marks/{mark}', [UserMarkController::class, 'update'])->name('marks.update');
+    Route::delete('/marks/{mark}', [UserMarkController::class, 'destroy'])->name('marks.destroy');
+    Route::post('/entries/{entry}/marks/toggle', [UserMarkController::class, 'toggleEntryMark'])->name('entries.marks.toggle');
+
+    // Personal Library (Decks)
+    Route::get('/decks', [DeckController::class, 'index'])->name('decks.index');
+    Route::patch('/decks/reorder', [DeckController::class, 'reorder'])->name('decks.reorder');
+    Route::get('/decks/{deck}', [DeckController::class, 'show'])->name('decks.show');
+    Route::patch('/decks/{deck}/pin', [DeckController::class, 'togglePin'])->name('decks.pin');
+    Route::patch('/decks/{deck}/folder', [DeckController::class, 'moveFolder'])->name('decks.folder');
+    Route::delete('/decks/{deck}', [DeckController::class, 'destroy'])->name('decks.destroy');
+
+    // Authoring Engine (Editor)
+    Route::get('/editor', [EditorController::class, 'create'])->name('editor.create');
+    Route::post('/editor', [EditorController::class, 'store'])->name('editor.store');
+    Route::get('/editor/{deck}', [EditorController::class, 'edit'])->name('editor.edit');
+    Route::put('/editor/{deck}', [EditorController::class, 'update'])->name('editor.update');
+
+    // Profile
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
