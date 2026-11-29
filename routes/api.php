@@ -1,13 +1,18 @@
 <?php
 
+use App\Http\Controllers\Api\V1\AdminController;
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\ExploreController;
+use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\StatsController;
 use App\Http\Controllers\Api\V1\StudyController;
 use App\Http\Controllers\DeckController;
 use App\Http\Controllers\EditorController;
 use App\Http\Controllers\FolderController;
 use App\Http\Controllers\UserMarkController;
 use App\Http\Controllers\UserPreferenceController;
+use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\EnsureUserIsNotBanned;
 use Illuminate\Support\Facades\Route;
 
@@ -26,6 +31,14 @@ Route::prefix('v1')->group(function () {
         Route::get('/user/me', [AuthController::class, 'me']);
         Route::patch('/user/preferences', [UserPreferenceController::class, 'update']);
         Route::post('/auth/logout', [AuthController::class, 'logout']);
+
+        // Dashboard, Statistics & Notifications
+        Route::get('/dashboard', [DashboardController::class, 'index']);
+        Route::get('/stats/overview', [StatsController::class, 'overview']);
+        Route::get('/stats/decks', [StatsController::class, 'decks']);
+        Route::get('/notifications', [NotificationController::class, 'index']);
+        Route::patch('/notifications/{id}/read', [NotificationController::class, 'markAsRead']);
+        Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
 
         // Folders
         Route::post('/folders', [FolderController::class, 'store']);
@@ -63,6 +76,17 @@ Route::prefix('v1')->group(function () {
             Route::post('/explore/{deck}/vote', [ExploreController::class, 'vote'])->whereNumber('deck');
             Route::post('/explore/{deck}/comments', [ExploreController::class, 'storeComment'])->whereNumber('deck')->middleware('throttle:10,1');
             Route::post('/reports', [ExploreController::class, 'report']);
+        });
+
+        // Administration & Moderation Console (Tier 3 Only)
+        Route::prefix('admin')->middleware([EnsureUserIsAdmin::class])->group(function () {
+            Route::get('/reports', [AdminController::class, 'reports']);
+            Route::patch('/reports/{report}', [AdminController::class, 'resolveReport']);
+            Route::get('/users', [AdminController::class, 'users']);
+            Route::patch('/users/{user}', [AdminController::class, 'updateUser']);
+            Route::post('/users/{user}/ban', [AdminController::class, 'banUser']);
+            Route::post('/users/{user}/unban', [AdminController::class, 'unbanUser']);
+            Route::get('/audit-logs', [AdminController::class, 'auditLogs']);
         });
     });
 });
