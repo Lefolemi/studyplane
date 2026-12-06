@@ -62,8 +62,8 @@ const submitSearch = () => {
                     </Link>
 
                     <Link
-                        v-if="user?.tier === 3"
-                        href="/admin/reports"
+                        v-if="user?.role === 'admin' || user?.tier === 3"
+                        href="/admin"
                         class="flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium min-h-[44px]"
                         :style="$page.url.startsWith('/admin') ? 'background: var(--accent-primary); color: var(--accent-text);' : ''"
                     >
@@ -73,12 +73,12 @@ const submitSearch = () => {
                 </nav>
             </div>
 
-            <!-- 7th Item Anchored at Bottom: Account + Logout -->
+            <!-- 7th Item Anchored at Bottom: Profile + Logout -->
             <div class="p-3 border-t space-y-1" style="border-color: var(--border-color);">
                 <Link
-                    href="/account"
+                    href="/profile"
                     class="flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium min-h-[44px]"
-                    :style="$page.url.startsWith('/account') ? 'background: var(--accent-primary); color: var(--accent-text);' : ''"
+                    :style="$page.url.startsWith('/profile') ? 'background: var(--accent-primary); color: var(--accent-text);' : ''"
                 >
                     <UserCircle class="w-4 h-4 shrink-0" />
                     <div class="truncate">
@@ -151,7 +151,7 @@ const submitSearch = () => {
             </header>
 
             <!-- Unverified Banner -->
-            <div v-if="user && !user.is_verified" class="px-4 py-2 text-xs border-b flex items-center justify-between" style="background: var(--bg-subtle); border-color: var(--border-color);">
+            <div v-if="user && !user.email_verified_at && !user.is_verified" class="px-4 py-2 text-xs border-b flex items-center justify-between" style="background: var(--bg-subtle); border-color: var(--border-color);">
                 <span>Email unverified (Tier 1): Verify your email to publish decks, clone, vote, or comment.</span>
                 <Link href="/verify-email" class="underline font-semibold">Verify now</Link>
             </div>
