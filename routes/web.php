@@ -85,6 +85,11 @@ Route::middleware('auth')->group(function () {
             'deckId' => $deck,
         ]);
     })->whereNumber('deck')->name('explore.show');
+
+    // Analytics & Telemetry (Statistics)
+    Route::get('/statistics', function () {
+        return Inertia::render('Statistics/Index');
+    })->name('statistics.index');
 });
 
 require __DIR__.'/auth.php';
