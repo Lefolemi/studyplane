@@ -1,22 +1,40 @@
 <script setup>
-import { computed } from 'vue';
+import { ref, computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import { CheckCircle2, XCircle, Flame, Trophy, RotateCcw, BarChart3 } from 'lucide-vue-next';
+import { CheckCircle2, XCircle, Flame, Trophy, RotateCcw, BarChart3, RefreshCw, FolderPlus } from 'lucide-vue-next';
 
 const props = defineProps({
-    mode: { type: String, required: true }, // 'flashcard' | 'quiz'
+    mode: { type: String, required: true },
     session: { type: Object, default: () => ({}) },
     entriesCount: { type: Number, default: 0 },
     quizSummary: { type: Object, default: null },
     streak: { type: Object, default: null },
+    savingMix: { type: Boolean, default: false },
+    mixNotice: { type: String, default: '' },
 });
 
-const emit = defineEmits(['restart']);
+const emit = defineEmits(['restart', 'retry-missed', 'materialize-mix']);
+
+const showSaveMix = ref(false);
+const mixTitle = ref('');
+
+const isMixedSession = computed(() => (props.session?.source_deck_ids?.length ?? 0) >= 2);
+const missedIds = computed(() => props.quizSummary?.missed_entry_ids || []);
 
 const flashcardAccuracy = computed(() => {
     if (!props.entriesCount) return 0;
     return Math.round(((props.session?.correct_count ?? 0) / props.entriesCount) * 100);
 });
+
+const handleSaveMix = () => {
+    if (mixTitle.value.trim().length < 3) return;
+    emit('materialize-mix', {
+        title: mixTitle.value.trim(),
+        deck_ids: props.session.source_deck_ids,
+    });
+    showSaveMix.value = false;
+    mixTitle.value = '';
+};
 </script>
 
 <template>
@@ -52,7 +70,41 @@ const flashcardAccuracy = computed(() => {
                 {{ quizSummary.converted_flags_count }} flagged item(s) saved to your selected Mark.
             </p>
 
+            <p v-if="mixNotice" class="text-xs font-semibold text-emerald-500">
+                {{ mixNotice }}
+            </p>
+
+            <div v-if="showSaveMix" class="max-w-md mx-auto p-3 border rounded-lg flex items-center gap-2" style="background: var(--bg-subtle); border-color: var(--border-color);">
+                <input
+                    v-model="mixTitle"
+                    type="text"
+                    placeholder="New deck title..."
+                    class="flex-1 px-3 py-1.5 border rounded text-xs"
+                    style="background: var(--bg-primary); border-color: var(--border-color); color: var(--text-primary);"
+                />
+                <button type="button" @click="handleSaveMix" :disabled="savingMix" class="px-3 py-1.5 rounded text-xs font-semibold" style="background: var(--accent-primary); color: var(--accent-text);">
+                    Save
+                </button>
+            </div>
+
             <div class="flex flex-wrap justify-center gap-3 pt-2">
+                <button
+                    v-if="missedIds.length > 0"
+                    type="button"
+                    @click="emit('retry-missed', missedIds)"
+                    class="px-4 py-2 rounded text-xs font-semibold flex items-center gap-1.5 border border-amber-500 text-amber-500"
+                >
+                    <RefreshCw class="w-3.5 h-3.5" /> Retry Missed Entries ({{ missedIds.length }})
+                </button>
+                <button
+                    v-if="isMixedSession && !showSaveMix"
+                    type="button"
+                    @click="showSaveMix = true"
+                    class="px-4 py-2 border rounded text-xs font-semibold flex items-center gap-1.5"
+                    style="border-color: var(--border-color);"
+                >
+                    <FolderPlus class="w-3.5 h-3.5" /> Save Mix as New Deck
+                </button>
                 <button
                     type="button"
                     @click="emit('restart')"
@@ -136,7 +188,33 @@ const flashcardAccuracy = computed(() => {
             </div>
         </div>
 
+        <p v-if="mixNotice" class="text-xs font-semibold text-emerald-500">
+            {{ mixNotice }}
+        </p>
+
+        <div v-if="showSaveMix" class="max-w-md mx-auto p-3 border rounded-lg flex items-center gap-2" style="background: var(--bg-subtle); border-color: var(--border-color);">
+            <input
+                v-model="mixTitle"
+                type="text"
+                placeholder="New deck title..."
+                class="flex-1 px-3 py-1.5 border rounded text-xs"
+                style="background: var(--bg-primary); border-color: var(--border-color); color: var(--text-primary);"
+            />
+            <button type="button" @click="handleSaveMix" :disabled="savingMix" class="px-3 py-1.5 rounded text-xs font-semibold" style="background: var(--accent-primary); color: var(--accent-text);">
+                Save
+            </button>
+        </div>
+
         <div class="flex flex-wrap justify-center gap-3 pt-2">
+            <button
+                v-if="isMixedSession && !showSaveMix"
+                type="button"
+                @click="showSaveMix = true"
+                class="px-4 py-2 border rounded text-xs font-semibold flex items-center gap-1.5"
+                style="border-color: var(--border-color);"
+            >
+                <FolderPlus class="w-3.5 h-3.5" /> Save Mix as New Deck
+            </button>
             <button
                 type="button"
                 @click="emit('restart')"

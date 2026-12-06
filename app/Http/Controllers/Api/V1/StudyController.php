@@ -6,11 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\Deck;
 use App\Models\DeckEntry;
 use App\Models\EntryMarkAssignment;
+use App\Models\SessionEntry;
 use App\Models\StudySession;
 use App\Models\UserEntryProgress;
 use App\Services\StudyTelemetryService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -19,7 +21,7 @@ class StudyController extends Controller
     public function __construct(private StudyTelemetryService $telemetry) {}
 
     /**
-     * Start a single-deck or mixed-deck study session (Homogeneous Mode Enforced).
+     * Start a single-deck, mixed-deck, or missed-retry study session.
      */
     public function start(Request $request)
     {
@@ -32,6 +34,9 @@ class StudyController extends Controller
             'due_only' => ['nullable', 'boolean'],
             'mark_ids' => ['nullable', 'array', 'max:15'],
             'mark_ids.*' => ['integer'],
+            'entry_ids' => ['nullable', 'array', 'min:1', 'max:200'],
+            'entry_ids.*' => ['integer', 'distinct'],
+            'filter_type' => ['nullable', Rule::in(['all', 'due', 'marked', 'missed_retry'])],
         ]);
 
         $decks = Deck::whereIn('id', $validated['deck_ids'])
@@ -39,7 +44,8 @@ class StudyController extends Controller
                 $q->where('user_id', $user->id)
                   ->orWhere(fn ($pub) => $pub->where('visibility', 'public')->where('is_quarantined', false));
             })
-            ->get();
+            ->get()
+            ->keyBy('id');
 
         if ($decks->count() !== count($validated['deck_ids'])) {
             throw ValidationException::withMessages([
@@ -57,7 +63,7 @@ class StudyController extends Controller
 
         $mode = $modes->first();
 
-        $entriesQuery = DeckEntry::whereIn('deck_id', $decks->pluck('id'))
+        $entriesQuery = DeckEntry::whereIn('deck_id', $decks->keys())
             ->with([
                 'deck:id,title,mode',
                 'markAssignments' => fn ($q) => $q->where('user_id', $user->id),
@@ -66,11 +72,14 @@ class StudyController extends Controller
             ->orderBy('deck_id')
             ->orderBy('sort_order');
 
-        $filterType = 'all';
+        $filterType = $validated['filter_type'] ?? 'all';
         $filterMarkId = null;
 
-        if (! empty($validated['mark_ids'])) {
-            $filterType = 'mark';
+        if (! empty($validated['entry_ids'])) {
+            $filterType = $validated['filter_type'] ?? 'missed_retry';
+            $entriesQuery->whereIn('id', $validated['entry_ids']);
+        } elseif (! empty($validated['mark_ids'])) {
+            $filterType = 'marked';
             $filterMarkId = $validated['mark_ids'][0];
             $entriesQuery->whereHas('markAssignments', function ($q) use ($user, $validated) {
                 $q->where('user_id', $user->id)->whereIn('user_mark_id', $validated['mark_ids']);
@@ -95,20 +104,45 @@ class StudyController extends Controller
             $entries = $entries->shuffle()->values();
         }
 
-        $session = StudySession::create([
-            'user_id' => $user->id,
-            'mode' => $mode,
-            'source_deck_ids' => $decks->pluck('id')->values()->all(),
-            'filter_type' => $filterType,
-            'filter_mark_id' => $filterMarkId,
-            'total_entries' => $entries->count(),
-            'correct_count' => 0,
-            'wrong_count' => 0,
-            'max_streak' => 0,
-            'score_points' => 0,
-            'duration_seconds' => 0,
-            'started_at' => now(),
-        ]);
+        $session = DB::transaction(function () use ($user, $mode, $decks, $filterType, $filterMarkId, $entries) {
+            $session = StudySession::create([
+                'user_id' => $user->id,
+                'mode' => $mode,
+                'source_deck_ids' => $decks->keys()->values()->all(),
+                'filter_type' => $filterType,
+                'filter_mark_id' => $filterMarkId,
+                'total_entries' => $entries->count(),
+                'correct_count' => 0,
+                'wrong_count' => 0,
+                'max_streak' => 0,
+                'score_points' => 0,
+                'duration_seconds' => 0,
+                'started_at' => now(),
+            ]);
+
+            if (Schema::hasTable('session_entries')) {
+                foreach ($entries as $idx => $entry) {
+                    SessionEntry::create([
+                        'study_session_id' => $session->id,
+                        'deck_entry_id' => $entry->id,
+                        'source_deck_id' => $entry->deck_id,
+                        'entry_snapshot' => [
+                            'entry_type' => $entry->entry_type,
+                            'prompt' => $entry->prompt,
+                            'back_content' => $entry->back_content,
+                            'options' => $entry->options,
+                            'correct_answer' => $entry->correct_answer,
+                            'explanation' => $entry->explanation,
+                            'time_limit_seconds' => $entry->time_limit_seconds,
+                        ],
+                        'position' => $idx + 1,
+                        'is_flagged' => false,
+                    ]);
+                }
+            }
+
+            return $session;
+        });
 
         // Sanitize payload: hide quiz correct_answer until graded
         $sanitizedEntries = $entries->map(function (DeckEntry $entry) use ($mode) {
@@ -118,6 +152,7 @@ class StudyController extends Controller
                 'deck_title' => $entry->deck->title,
                 'entry_type' => $entry->entry_type,
                 'prompt' => $entry->prompt,
+                'explanation' => $entry->explanation,
                 'time_limit_seconds' => $entry->time_limit_seconds,
                 'marks' => $entry->markAssignments->pluck('user_mark_id')->values(),
                 'progress' => $entry->progress->first(),
@@ -125,7 +160,6 @@ class StudyController extends Controller
 
             if ($mode === 'flashcard') {
                 $data['back_content'] = $entry->back_content;
-                $data['explanation'] = $entry->explanation;
             } else {
                 $data['options'] = $entry->options;
             }
@@ -140,7 +174,109 @@ class StudyController extends Controller
     }
 
     /**
-     * SM-2 Spaced Repetition Rating for a Flashcard entry.
+     * Save a multi-deck mix (or subset of entries) as a standalone private deck.
+     */
+    public function materializeMix(Request $request)
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'min:3', 'max:120'],
+            'deck_ids' => ['required', 'array', 'min:1', 'max:10'],
+            'deck_ids.*' => ['integer', 'distinct'],
+            'entry_ids' => ['nullable', 'array', 'min:1', 'max:500'],
+            'entry_ids.*' => ['integer', 'distinct'],
+            'mark_ids' => ['nullable', 'array', 'max:15'],
+            'mark_ids.*' => ['integer'],
+            'due_only' => ['nullable', 'boolean'],
+        ]);
+
+        $decks = Deck::whereIn('id', $validated['deck_ids'])
+            ->where(function ($q) use ($user) {
+                $q->where('user_id', $user->id)
+                  ->orWhere(fn ($pub) => $pub->where('visibility', 'public')->where('is_quarantined', false));
+            })
+            ->get();
+
+        if ($decks->count() !== count($validated['deck_ids'])) {
+            throw ValidationException::withMessages([
+                'deck_ids' => 'One or more selected decks are inaccessible.',
+            ]);
+        }
+
+        $modes = $decks->pluck('mode')->unique();
+        if ($modes->count() > 1) {
+            throw ValidationException::withMessages([
+                'deck_ids' => 'Cannot combine Quiz and Flashcard decks into a single deck.',
+            ]);
+        }
+
+        $mode = $modes->first();
+        $entriesQuery = DeckEntry::whereIn('deck_id', $decks->pluck('id'))
+            ->orderBy('deck_id')
+            ->orderBy('sort_order');
+
+        if (! empty($validated['entry_ids'])) {
+            $entriesQuery->whereIn('id', $validated['entry_ids']);
+        } else {
+            if (! empty($validated['mark_ids'])) {
+                $entriesQuery->whereHas('markAssignments', function ($q) use ($user, $validated) {
+                    $q->where('user_id', $user->id)->whereIn('user_mark_id', $validated['mark_ids']);
+                });
+            }
+            if ($mode === 'flashcard' && ! empty($validated['due_only'])) {
+                $entriesQuery->where(function ($q) use ($user) {
+                    $q->whereDoesntHave('progress', fn ($sub) => $sub->where('user_id', $user->id))
+                      ->orWhereHas('progress', fn ($sub) => $sub->where('user_id', $user->id)->where('next_review_at', '<=', now()));
+                });
+            }
+        }
+
+        $sourceEntries = $entriesQuery->get();
+
+        if ($sourceEntries->isEmpty()) {
+            throw ValidationException::withMessages([
+                'deck_ids' => 'No entries available to save into the mixed deck.',
+            ]);
+        }
+
+        $newDeck = DB::transaction(function () use ($user, $validated, $decks, $mode, $sourceEntries) {
+            $newDeck = Deck::create([
+                'user_id' => $user->id,
+                'title' => trim($validated['title']),
+                'description' => 'Mixed deck created from ' . $decks->pluck('title')->implode(', '),
+                'category' => $decks->first()->category ?? 'other',
+                'tags' => $decks->pluck('tags')->flatten()->filter()->unique()->take(8)->values()->all(),
+                'mode' => $mode,
+                'visibility' => 'private',
+                'entries_count' => $sourceEntries->count(),
+            ]);
+
+            foreach ($sourceEntries as $index => $src) {
+                DeckEntry::create([
+                    'deck_id' => $newDeck->id,
+                    'entry_type' => $src->entry_type,
+                    'prompt' => $src->prompt,
+                    'back_content' => $src->back_content,
+                    'options' => $src->options,
+                    'correct_answer' => $src->correct_answer,
+                    'explanation' => $src->explanation,
+                    'time_limit_seconds' => $src->time_limit_seconds,
+                    'sort_order' => $index + 1,
+                ]);
+            }
+
+            return $newDeck;
+        });
+
+        return response()->json([
+            'message' => 'Mixed deck saved to your library.',
+            'deck' => $newDeck,
+        ], 201);
+    }
+
+    /**
+     * SM-2 Spaced Repetition Rating for a Flashcard entry (SRS FR-STUDY-03).
      */
     public function rateFlashcard(Request $request, StudySession $session)
     {
@@ -157,42 +293,52 @@ class StudyController extends Controller
             ->whereIn('deck_id', $session->source_deck_ids)
             ->firstOrFail();
 
-        $qualityMap = ['again' => 1, 'hard' => 3, 'good' => 4, 'easy' => 5];
-        $q = $qualityMap[$validated['rating']];
-
         $progress = UserEntryProgress::firstOrNew([
             'user_id' => $user->id,
             'deck_entry_id' => $entry->id,
         ]);
 
-        $ef = $progress->ease_factor ?? 2.50;
-        $reps = $progress->repetitions ?? 0;
-        $interval = $progress->interval_days ?? 0;
+        $wasMastered = ($progress->mastery_level === 'mastered');
+        $ef = (float) ($progress->ease_factor ?? 2.50);
+        $reps = (int) ($progress->repetitions ?? 0);
+        $interval = (int) ($progress->interval_days ?? 0);
+        $requeueInSession = false;
 
-        if ($q < 3) {
-            $reps = 0;
-            $interval = 0;
-            $mastery = 'learning';
-        } else {
-            if ($reps === 0) {
-                $interval = 1;
-            } elseif ($reps === 1) {
-                $interval = 6;
-            } else {
-                $interval = (int) round($interval * $ef);
-            }
+        switch ($validated['rating']) {
+            case 'again':
+                $reps = 0;
+                $interval = 0;
+                $mastery = $wasMastered ? 'lapsed' : 'learning';
+                $requeueInSession = true;
+                break;
 
-            if ($validated['rating'] === 'hard') {
-                $interval = max(1, (int) round($interval * 0.8));
-            } elseif ($validated['rating'] === 'easy') {
-                $interval = (int) round($interval * 1.3);
-            }
+            case 'hard':
+                $interval = max(1, (int) round(max(1, $interval) * 1.2));
+                $ef = max(1.30, round($ef - 0.15, 2));
+                $reps += 1;
+                $mastery = ($reps >= 2 && $interval >= 7) ? 'mastered' : 'learning';
+                break;
 
-            $reps += 1;
-            $mastery = ($reps >= 3 && $interval >= 14) ? 'mastered' : 'learning';
+            case 'good':
+                if ($reps === 0) {
+                    $interval = 1;
+                } elseif ($reps === 1) {
+                    $interval = 6;
+                } else {
+                    $interval = (int) round($interval * $ef);
+                }
+                $reps += 1;
+                $mastery = ($reps >= 2 && $interval >= 7) ? 'mastered' : 'learning';
+                break;
+
+            case 'easy':
+                $base = $reps === 0 ? 1 : ($reps === 1 ? 6 : $interval);
+                $interval = max(2, (int) round($base * $ef * 1.3));
+                $ef = round($ef + 0.15, 2);
+                $reps += 1;
+                $mastery = ($reps >= 2 && $interval >= 7) ? 'mastered' : 'learning';
+                break;
         }
-
-        $ef = max(1.30, round($ef + (0.1 - (5 - $q) * (0.08 + (5 - $q) * 0.02)), 2));
 
         $progress->fill([
             'deck_id' => $entry->deck_id,
@@ -200,28 +346,43 @@ class StudyController extends Controller
             'interval_days' => $interval,
             'repetitions' => $reps,
             'mastery_level' => $mastery,
+            'times_correct' => ($progress->times_correct ?? 0) + ($validated['rating'] !== 'again' ? 1 : 0),
+            'times_wrong' => ($progress->times_wrong ?? 0) + ($validated['rating'] === 'again' ? 1 : 0),
             'last_reviewed_at' => now(),
             'next_review_at' => $interval === 0 ? now() : now()->addDays($interval),
         ])->save();
 
         $secondsSpent = (int) ($validated['seconds_spent'] ?? 5);
 
-        if ($q >= 3) {
+        if ($validated['rating'] !== 'again') {
             $session->increment('correct_count');
         } else {
             $session->increment('wrong_count');
         }
         $session->increment('duration_seconds', $secondsSpent);
 
-        $answeredSoFar = $session->correct_count + $session->wrong_count;
-        if ($answeredSoFar >= $session->total_entries && ! $session->completed_at) {
-            $session->update(['completed_at' => now()]);
+        if (Schema::hasTable('session_entries')) {
+            SessionEntry::where('study_session_id', $session->id)
+                ->where('deck_entry_id', $entry->id)
+                ->update([
+                    'user_answer' => $validated['rating'],
+                    'is_correct' => $validated['rating'] !== 'again',
+                    'answered_at' => now(),
+                ]);
+        }
+
+        if (! $requeueInSession) {
+            $answeredSoFar = $session->correct_count + $session->wrong_count;
+            if ($answeredSoFar >= $session->total_entries && ! $session->completed_at) {
+                $session->update(['completed_at' => now()]);
+            }
         }
 
         $this->telemetry->recordActivity($user, 'flashcard', 1, $secondsSpent);
 
         return response()->json([
             'message' => 'Flashcard rated (' . $validated['rating'] . ').',
+            'requeue' => $requeueInSession,
             'progress' => $progress,
             'session' => $session->fresh(),
             'streak' => [
@@ -266,14 +427,16 @@ class StudyController extends Controller
         $flaggedSet = array_flip($validated['flagged_entry_ids'] ?? []);
 
         $results = [];
+        $missedEntryIds = [];
         $correctCount = 0;
         $wrongCount = 0;
         $currentRun = 0;
         $maxStreak = 0;
+        $scorePoints = 0;
 
         DB::transaction(function () use (
             $user, $session, $sessionEntryIds, $entries, $submittedMap, $flaggedSet, $validated,
-            &$results, &$correctCount, &$wrongCount, &$currentRun, &$maxStreak
+            &$results, &$missedEntryIds, &$correctCount, &$wrongCount, &$currentRun, &$maxStreak, &$scorePoints
         ) {
             foreach ($sessionEntryIds as $entryId) {
                 $entry = $entries->get($entryId);
@@ -281,16 +444,20 @@ class StudyController extends Controller
                     continue;
                 }
 
-                $userAnswer = $submittedMap->get($entryId)['answer'] ?? null;
-                $isCorrect = $this->gradeEntry($entry, $userAnswer);
+                $rawAnswer = $submittedMap->get($entryId)['answer'] ?? null;
+                $isCorrect = $this->gradeEntry($entry, $rawAnswer);
+                $wasFlagged = isset($flaggedSet[$entryId]);
 
                 if ($isCorrect) {
                     $correctCount++;
                     $currentRun++;
                     $maxStreak = max($maxStreak, $currentRun);
+                    // Base 100 pts + 10 pt consecutive streak bonus
+                    $scorePoints += 100 + (($currentRun - 1) * 10);
                 } else {
                     $wrongCount++;
                     $currentRun = 0;
+                    $missedEntryIds[] = $entry->id;
                 }
 
                 $progress = UserEntryProgress::firstOrNew([
@@ -298,23 +465,41 @@ class StudyController extends Controller
                     'deck_entry_id' => $entry->id,
                 ]);
 
+                $wasMastered = ($progress->mastery_level === 'mastered');
                 $reps = $isCorrect ? ($progress->repetitions ?? 0) + 1 : 0;
+                $mastery = $isCorrect
+                    ? ($reps >= 2 ? 'mastered' : 'learning')
+                    : ($wasMastered ? 'lapsed' : 'new');
+
                 $progress->fill([
                     'deck_id' => $entry->deck_id,
                     'repetitions' => $reps,
-                    'mastery_level' => $reps >= 2 ? 'mastered' : ($isCorrect ? 'learning' : 'new'),
+                    'mastery_level' => $mastery,
+                    'times_correct' => ($progress->times_correct ?? 0) + ($isCorrect ? 1 : 0),
+                    'times_wrong' => ($progress->times_wrong ?? 0) + ($isCorrect ? 0 : 1),
                     'last_reviewed_at' => now(),
                 ])->save();
+
+                if (Schema::hasTable('session_entries')) {
+                    SessionEntry::where('study_session_id', $session->id)
+                        ->where('deck_entry_id', $entry->id)
+                        ->update([
+                            'is_flagged' => $wasFlagged,
+                            'user_answer' => $rawAnswer,
+                            'is_correct' => $isCorrect,
+                            'answered_at' => now(),
+                        ]);
+                }
 
                 $results[] = [
                     'deck_entry_id' => $entry->id,
                     'entry_type' => $entry->entry_type,
                     'prompt' => $entry->prompt,
-                    'user_answer' => $this->formatAnswerDisplay($entry, $userAnswer),
+                    'user_answer' => $this->formatAnswerDisplay($entry, $rawAnswer),
                     'correct_answer' => $this->formatAnswerDisplay($entry, $entry->correct_answer),
                     'is_correct' => $isCorrect,
                     'explanation' => $entry->explanation,
-                    'was_flagged' => isset($flaggedSet[$entryId]),
+                    'was_flagged' => $wasFlagged,
                 ];
             }
 
@@ -323,7 +508,7 @@ class StudyController extends Controller
                 'correct_count' => $correctCount,
                 'wrong_count' => $wrongCount,
                 'max_streak' => $maxStreak,
-                'score_points' => $correctCount * 100,
+                'score_points' => $scorePoints,
                 'duration_seconds' => (int) ($validated['seconds_spent'] ?? 60),
                 'completed_at' => now(),
             ]);
@@ -360,8 +545,9 @@ class StudyController extends Controller
                 'total' => $totalGraded,
                 'percent' => $scorePercent,
                 'max_streak' => $maxStreak,
-                'score_points' => $correctCount * 100,
+                'score_points' => $scorePoints,
             ],
+            'missed_entry_ids' => $missedEntryIds,
             'converted_flags_count' => $convertedCount,
             'streak' => [
                 'current_streak' => $user->fresh()->current_streak,

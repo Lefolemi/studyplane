@@ -21,8 +21,10 @@ const page = usePage();
 const userMarks = computed(() => page.props.auth?.user?.marks || []);
 
 const starting = ref(false);
+const savingMix = ref(false);
 const setupError = ref('');
 const sessionError = ref('');
+const mixNotice = ref('');
 
 const session = ref(null);
 const entries = ref([]);
@@ -97,6 +99,7 @@ const startSession = async (payload) => {
     starting.value = true;
     setupError.value = '';
     sessionError.value = '';
+    mixNotice.value = '';
 
     try {
         const { data } = await axios.post('/api/v1/study/sessions', payload);
@@ -116,6 +119,31 @@ const startSession = async (payload) => {
     } finally {
         starting.value = false;
     }
+};
+
+const materializeMix = async (payload) => {
+    savingMix.value = true;
+    setupError.value = '';
+    mixNotice.value = '';
+
+    try {
+        const { data } = await axios.post('/api/v1/decks/mix/materialize', payload);
+        mixNotice.value = `Saved "${data.deck.title}" (${data.deck.entries_count} entries) to your library.`;
+    } catch (err) {
+        setupError.value = extractErrorMessage(err, 'Unable to save mixed deck.');
+    } finally {
+        savingMix.value = false;
+    }
+};
+
+const retryMissedEntries = (missedEntryIds) => {
+    if (!session.value || !missedEntryIds?.length) return;
+    startSession({
+        deck_ids: session.value.source_deck_ids,
+        entry_ids: missedEntryIds,
+        filter_type: 'missed_retry',
+        shuffle: false,
+    });
 };
 
 const togglePersistentMark = async (markId) => {
@@ -142,16 +170,21 @@ const rateCard = async (rating) => {
     sessionError.value = '';
 
     const spent = Math.max(1, Math.round((Date.now() - cardStartTime.value) / 1000));
+    const activeCard = currentEntry.value;
 
     try {
         const { data } = await axios.post(`/api/v1/study/sessions/${session.value.id}/rate`, {
-            deck_entry_id: currentEntry.value.id,
+            deck_entry_id: activeCard.id,
             rating,
             seconds_spent: spent,
         });
 
         session.value = data.session;
         lastStreak.value = data.streak;
+
+        if (data.requeue) {
+            entries.value.push({ ...activeCard, progress: data.progress });
+        }
 
         if (currentIndex.value < entries.value.length - 1) {
             currentIndex.value += 1;
@@ -209,6 +242,7 @@ const resetToSetup = () => {
     quizSummary.value = null;
     flashcardDone.value = false;
     sessionError.value = '';
+    mixNotice.value = '';
 };
 
 onMounted(() => {
@@ -237,8 +271,11 @@ onUnmounted(() => clearCardTimer());
                 :initial-due-only="initialDueOnly"
                 :initial-mark-ids="initialMarkIds"
                 :starting="starting"
+                :saving-mix="savingMix"
                 :server-error="setupError"
+                :mix-notice="mixNotice"
                 @start="startSession"
+                @materialize-mix="materializeMix"
             />
 
             <StudyResult
@@ -248,7 +285,11 @@ onUnmounted(() => clearCardTimer());
                 :entries-count="entries.length"
                 :quiz-summary="quizSummary"
                 :streak="lastStreak"
+                :saving-mix="savingMix"
+                :mix-notice="mixNotice"
                 @restart="resetToSetup"
+                @retry-missed="retryMissedEntries"
+                @materialize-mix="materializeMix"
             />
 
             <div v-else-if="currentEntry" class="space-y-4">
@@ -306,17 +347,17 @@ onUnmounted(() => clearCardTimer());
 
                 <QuizPlayer
                     v-else
+                    :entries="entries"
                     :entry="currentEntry"
                     :current-index="currentIndex"
-                    :total-count="entries.length"
-                    :answer="quizAnswers[currentEntry.id]"
-                    :is-flagged="flaggedIds.has(currentEntry.id)"
-                    :flagged-count="flaggedIds.size"
+                    :answers="quizAnswers"
+                    :flagged-ids="flaggedIds"
                     :user-marks="userMarks"
                     v-model:convert-flag-mark-id="convertFlagMarkId"
                     :submitting="submitting"
                     @update:answer="val => (quizAnswers[currentEntry.id] = val)"
                     @toggle-flag="toggleFlag"
+                    @jump="idx => (currentIndex = idx)"
                     @prev="currentIndex > 0 && (currentIndex -= 1)"
                     @next="currentIndex < entries.length - 1 && (currentIndex += 1)"
                     @submit="submitQuizSession"

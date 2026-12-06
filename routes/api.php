@@ -87,6 +87,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/users/{user}/ban', [AdminController::class, 'banUser']);
             Route::post('/users/{user}/unban', [AdminController::class, 'unbanUser']);
             Route::get('/audit-logs', [AdminController::class, 'auditLogs']);
+            Route::post('/decks/mix/materialize', [StudyController::class, 'materializeMix']);
         });
     });
 });

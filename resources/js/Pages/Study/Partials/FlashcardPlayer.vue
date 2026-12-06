@@ -1,5 +1,6 @@
 <script setup>
 import { ref, watch, onMounted, onUnmounted } from 'vue';
+import { Lightbulb } from 'lucide-vue-next';
 
 const props = defineProps({
     entry: { type: Object, required: true },
@@ -9,9 +10,11 @@ const props = defineProps({
 const emit = defineEmits(['rate']);
 
 const isFlipped = ref(false);
+const showHint = ref(false);
 
 watch(() => props.entry.id, () => {
     isFlipped.value = false;
+    showHint.value = false;
 });
 
 const handleKeydown = (e) => {
@@ -46,6 +49,20 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown));
 
             <div class="my-auto py-6 text-center space-y-4">
                 <div class="text-xl font-semibold whitespace-pre-line">{{ entry.prompt }}</div>
+
+                <div v-if="!isFlipped && entry.explanation" class="pt-2">
+                    <button
+                        type="button"
+                        @click.stop="showHint = !showHint"
+                        class="px-2.5 py-1 rounded border text-xs inline-flex items-center gap-1 opacity-75 hover:opacity-100"
+                        style="border-color: var(--border-color);"
+                    >
+                        <Lightbulb class="w-3.5 h-3.5" /> {{ showHint ? 'Hide Hint' : 'Show Hint' }}
+                    </button>
+                    <div v-if="showHint" class="text-xs opacity-75 max-w-xl mx-auto mt-2">
+                        {{ entry.explanation }}
+                    </div>
+                </div>
 
                 <div v-if="isFlipped" class="pt-5 border-t space-y-3" style="border-color: var(--border-color);">
                     <div class="text-lg font-medium whitespace-pre-line" style="color: var(--accent-primary);">
@@ -85,7 +102,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown));
                 style="background: var(--bg-surface); border-color: var(--border-color);"
             >
                 <div class="text-xs font-bold text-red-500">1 · Again</div>
-                <div class="text-[11px] opacity-70">&lt; 1 day</div>
+                <div class="text-[11px] opacity-70">Re-queue now</div>
             </button>
             <button
                 type="button"
@@ -95,7 +112,7 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown));
                 style="background: var(--bg-surface); border-color: var(--border-color);"
             >
                 <div class="text-xs font-bold text-amber-500">2 · Hard</div>
-                <div class="text-[11px] opacity-70">0.8× interval</div>
+                <div class="text-[11px] opacity-70">1.2× interval</div>
             </button>
             <button
                 type="button"
