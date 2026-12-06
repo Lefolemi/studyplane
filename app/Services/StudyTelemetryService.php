@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\DailyStudyLog;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Schema;
 
 class StudyTelemetryService
 {
@@ -20,13 +21,26 @@ class StudyTelemetryService
             'study_date' => $today,
         ]);
 
-        if ($mode === 'flashcard') {
+        if (Schema::hasColumn('daily_study_logs', 'entries_reviewed')) {
+            $log->entries_reviewed = ($log->entries_reviewed ?? 0) + $itemsCount;
+        } elseif ($mode === 'flashcard' && Schema::hasColumn('daily_study_logs', 'cards_reviewed')) {
             $log->cards_reviewed = ($log->cards_reviewed ?? 0) + $itemsCount;
-        } else {
+        } elseif (Schema::hasColumn('daily_study_logs', 'questions_answered')) {
             $log->questions_answered = ($log->questions_answered ?? 0) + $itemsCount;
         }
 
-        $log->seconds_studied = ($log->seconds_studied ?? 0) + max(0, $secondsSpent);
+        if ($mode === 'quiz' && Schema::hasColumn('daily_study_logs', 'sessions_completed')) {
+            $log->sessions_completed = ($log->sessions_completed ?? 0) + 1;
+        }
+
+        $safeSeconds = max(0, $secondsSpent);
+        foreach (['total_duration_seconds', 'duration_seconds', 'seconds_studied', 'study_seconds'] as $durationCol) {
+            if (Schema::hasColumn('daily_study_logs', $durationCol)) {
+                $log->{$durationCol} = ($log->{$durationCol} ?? 0) + $safeSeconds;
+                break;
+            }
+        }
+
         $log->save();
 
         // 2. Update User Streak

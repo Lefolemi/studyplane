@@ -255,11 +255,14 @@ class StudyController extends Controller
             'seconds_spent' => ['nullable', 'integer', 'min:1', 'max:7200'],
         ]);
 
+        $submittedMap = collect($validated['answers'])->keyBy('deck_entry_id');
+        $sessionEntryIds = $submittedMap->keys()->all();
+
         $entries = DeckEntry::whereIn('deck_id', $session->source_deck_ids)
+            ->whereIn('id', $sessionEntryIds)
             ->get()
             ->keyBy('id');
 
-        $submittedMap = collect($validated['answers'])->keyBy('deck_entry_id');
         $flaggedSet = array_flip($validated['flagged_entry_ids'] ?? []);
 
         $results = [];
@@ -269,10 +272,15 @@ class StudyController extends Controller
         $maxStreak = 0;
 
         DB::transaction(function () use (
-            $user, $session, $entries, $submittedMap, $flaggedSet, $validated,
+            $user, $session, $sessionEntryIds, $entries, $submittedMap, $flaggedSet, $validated,
             &$results, &$correctCount, &$wrongCount, &$currentRun, &$maxStreak
         ) {
-            foreach ($entries as $entryId => $entry) {
+            foreach ($sessionEntryIds as $entryId) {
+                $entry = $entries->get($entryId);
+                if (! $entry) {
+                    continue;
+                }
+
                 $userAnswer = $submittedMap->get($entryId)['answer'] ?? null;
                 $isCorrect = $this->gradeEntry($entry, $userAnswer);
 
@@ -302,8 +310,8 @@ class StudyController extends Controller
                     'deck_entry_id' => $entry->id,
                     'entry_type' => $entry->entry_type,
                     'prompt' => $entry->prompt,
-                    'user_answer' => $userAnswer,
-                    'correct_answer' => $entry->correct_answer,
+                    'user_answer' => $this->formatAnswerDisplay($entry, $userAnswer),
+                    'correct_answer' => $this->formatAnswerDisplay($entry, $entry->correct_answer),
                     'is_correct' => $isCorrect,
                     'explanation' => $entry->explanation,
                     'was_flagged' => isset($flaggedSet[$entryId]),
@@ -311,6 +319,7 @@ class StudyController extends Controller
             }
 
             $session->update([
+                'total_entries' => count($results),
                 'correct_count' => $correctCount,
                 'wrong_count' => $wrongCount,
                 'max_streak' => $maxStreak,
@@ -338,16 +347,17 @@ class StudyController extends Controller
             }
         }
 
-        $this->telemetry->recordActivity($user, 'quiz', $entries->count(), (int) ($validated['seconds_spent'] ?? 60));
+        $this->telemetry->recordActivity($user, 'quiz', count($results), (int) ($validated['seconds_spent'] ?? 60));
 
-        $scorePercent = $entries->count() > 0 ? round(($correctCount / $entries->count()) * 100, 1) : 0;
+        $totalGraded = count($results);
+        $scorePercent = $totalGraded > 0 ? round(($correctCount / $totalGraded) * 100, 1) : 0;
 
         return response()->json([
             'message' => 'Quiz graded.',
             'score' => [
                 'correct' => $correctCount,
                 'wrong' => $wrongCount,
-                'total' => $entries->count(),
+                'total' => $totalGraded,
                 'percent' => $scorePercent,
                 'max_streak' => $maxStreak,
                 'score_points' => $correctCount * 100,
@@ -363,26 +373,48 @@ class StudyController extends Controller
 
     private function gradeEntry(DeckEntry $entry, mixed $userAnswer): bool
     {
-        if ($userAnswer === null || $userAnswer === '') {
+        if ($userAnswer === null || $userAnswer === '' || (is_array($userAnswer) && count($userAnswer) === 0)) {
             return false;
         }
 
+        $expected = $entry->correct_answer;
+
         return match ($entry->entry_type) {
-            'mcq' => is_numeric($userAnswer) && (int) $userAnswer === (int) $entry->correct_answer,
-            'multi_select' => $this->gradeMultiSelect($entry->correct_answer, $userAnswer),
-            'true_false' => filter_var($userAnswer, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) === (bool) $entry->correct_answer,
-            'short_answer' => $this->gradeShortAnswer($entry->correct_answer, $userAnswer),
+            'mcq' => $this->gradeMcq($expected, $userAnswer),
+            'multi_select' => $this->gradeMultiSelect($expected, $userAnswer),
+            'true_false' => $this->gradeTrueFalse($expected, $userAnswer),
+            'short_answer' => $this->gradeShortAnswer($expected, $userAnswer),
             default => false,
         };
     }
 
-    private function gradeMultiSelect(mixed $expected, mixed $actual): bool
+    private function gradeMcq(mixed $expected, mixed $actual): bool
     {
-        if (! is_array($expected) || ! is_array($actual)) {
+        $expVal = is_array($expected) ? ($expected[0] ?? null) : $expected;
+        if ($expVal === null || ! is_numeric($actual)) {
             return false;
         }
 
-        $exp = array_values(array_unique(array_map('intval', $expected)));
+        return (int) $expVal === (int) $actual;
+    }
+
+    private function gradeTrueFalse(mixed $expected, mixed $actual): bool
+    {
+        $expVal = is_array($expected) ? ($expected[0] ?? null) : $expected;
+        $expBool = filter_var($expVal, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+        $actBool = filter_var($actual, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+
+        return $expBool !== null && $expBool === $actBool;
+    }
+
+    private function gradeMultiSelect(mixed $expected, mixed $actual): bool
+    {
+        $expArr = is_array($expected) ? $expected : [$expected];
+        if (! is_array($actual)) {
+            return false;
+        }
+
+        $exp = array_values(array_unique(array_map('intval', $expArr)));
         $act = array_values(array_unique(array_map('intval', $actual)));
         sort($exp);
         sort($act);
@@ -392,17 +424,49 @@ class StudyController extends Controller
 
     private function gradeShortAnswer(mixed $acceptedList, mixed $actual): bool
     {
-        if (! is_array($acceptedList) || ! is_string($actual)) {
+        if (! is_string($actual) && ! is_numeric($actual)) {
             return false;
         }
 
-        $normalizedActual = mb_strtolower(trim($actual));
-        foreach ($acceptedList as $accepted) {
+        $acceptedItems = is_array($acceptedList) ? $acceptedList : [$acceptedList];
+        $normalizedActual = mb_strtolower(trim((string) $actual));
+
+        foreach ($acceptedItems as $accepted) {
             if (mb_strtolower(trim((string) $accepted)) === $normalizedActual) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private function formatAnswerDisplay(DeckEntry $entry, mixed $value): ?string
+    {
+        if ($value === null || $value === '' || (is_array($value) && count($value) === 0)) {
+            return null;
+        }
+
+        $options = is_array($entry->options) ? $entry->options : [];
+
+        if ($entry->entry_type === 'mcq') {
+            $idx = is_array($value) ? ($value[0] ?? null) : $value;
+            return is_numeric($idx) && isset($options[(int) $idx])
+                ? $options[(int) $idx]
+                : (string) $idx;
+        }
+
+        if ($entry->entry_type === 'multi_select') {
+            $indices = is_array($value) ? $value : [$value];
+            $labels = array_map(fn ($idx) => is_numeric($idx) && isset($options[(int) $idx]) ? $options[(int) $idx] : (string) $idx, $indices);
+            return implode(', ', $labels);
+        }
+
+        if ($entry->entry_type === 'true_false') {
+            $raw = is_array($value) ? ($value[0] ?? null) : $value;
+            $bool = filter_var($raw, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            return $bool === null ? (string) $raw : ($bool ? 'True' : 'False');
+        }
+
+        return is_array($value) ? implode(' / ', array_map('strval', $value)) : (string) $value;
     }
 }
