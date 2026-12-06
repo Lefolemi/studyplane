@@ -19,12 +19,29 @@ Route::get('/', function () {
     ]);
 });
 
+// Public Legal & Documentation Pages (Footer Links)
+Route::get('/terms', fn () => Inertia::render('Legal/Terms'))->name('terms');
+Route::get('/privacy', fn () => Inertia::render('Legal/Privacy'))->name('privacy');
+Route::get('/help', fn () => Inertia::render('Legal/Help'))->name('help');
+
 Route::get('/dashboard', function () {
     return Inertia::render('Dashboard');
 })->middleware(['auth'])->name('dashboard');
 
 Route::middleware('auth')->group(function () {
     Route::patch('/user/preferences', [UserPreferenceController::class, 'update'])->name('user.preferences.update');
+
+    // Settings & Notifications
+    Route::get('/settings', function (\Illuminate\Http\Request $request) {
+        return Inertia::render('Settings/Index', [
+            'folders' => $request->user()->folders()->withCount('decks')->orderBy('name')->get(),
+            'marks' => $request->user()->marks()->orderBy('id')->get(),
+        ]);
+    })->name('settings.index');
+
+    Route::get('/notifications', function () {
+        return Inertia::render('Notifications/Index');
+    })->name('notifications.index');
 
     // Folders & Custom Marks
     Route::post('/folders', [FolderController::class, 'store'])->name('folders.store');
@@ -90,6 +107,13 @@ Route::middleware('auth')->group(function () {
     Route::get('/statistics', function () {
         return Inertia::render('Statistics/Index');
     })->name('statistics.index');
+
+    // Tier 3 Administration & Moderation Console
+    Route::middleware('admin')->group(function () {
+        Route::get('/admin', function () {
+            return Inertia::render('Admin/Index');
+        })->name('admin.index');
+    });
 });
 
 require __DIR__.'/auth.php';
