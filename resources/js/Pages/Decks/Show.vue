@@ -38,6 +38,13 @@ const toggleMark = (entryId, markId) => {
                         <option v-for="f in folders" :key="f.id" :value="f.id">{{ f.name }}</option>
                     </select>
                     <Link :href="route('editor.edit', deck.id)" class="px-3 py-2 border rounded text-xs font-semibold">Edit Deck</Link>
+                    <Link
+                        :href="route('study.session', { decks: deck.id })"
+                        class="px-3 py-2 rounded text-xs font-semibold"
+                        style="background: var(--accent-primary); color: var(--accent-text);"
+                    >
+                        Study Now
+                    </Link>
                 </div>
             </div>
 

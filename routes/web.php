@@ -54,6 +54,22 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+
+    // Study Player (Flashcard SM-2 & Polymorphic Quiz Engine)
+    Route::get('/study', function (\Illuminate\Http\Request $request) {
+        $deckIds = array_values(array_filter(array_map('intval', explode(',', (string) $request->query('decks', '')))));
+
+        return Inertia::render('Study/Session', [
+            'initialDeckIds' => $deckIds,
+            'initialShuffle' => $request->boolean('shuffle', true),
+            'initialDueOnly' => $request->boolean('due_only', false),
+            'initialMarkIds' => array_values(array_filter(array_map('intval', explode(',', (string) $request->query('marks', ''))))),
+            'availableDecks' => \App\Models\Deck::where('user_id', $request->user()->id)
+                ->withCount('entries')
+                ->orderBy('title')
+                ->get(['id', 'title', 'mode', 'category']),
+        ]);
+    })->name('study.session');
 });
 
 require __DIR__.'/auth.php';

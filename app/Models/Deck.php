@@ -46,6 +46,11 @@ class Deck extends Model
         return $this->hasMany(DeckEntry::class)->orderBy('sort_order');
     }
 
+    public function progress(): HasMany
+    {
+        return $this->hasMany(UserEntryProgress::class);
+    }
+
     public function votes(): HasMany
     {
         return $this->hasMany(DeckVote::class);
