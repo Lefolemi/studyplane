@@ -70,6 +70,21 @@ Route::middleware('auth')->group(function () {
                 ->get(['id', 'title', 'mode', 'category']),
         ]);
     })->name('study.session');
+
+    // Community Marketplace (Explore)
+    Route::get('/explore', function (\Illuminate\Http\Request $request) {
+        return Inertia::render('Explore/Index', [
+            'initialQuery' => (string) $request->query('q', ''),
+            'initialCategory' => (string) $request->query('category', ''),
+            'initialMode' => (string) $request->query('mode', ''),
+        ]);
+    })->name('explore.index');
+
+    Route::get('/explore/{deck}', function (int $deck) {
+        return Inertia::render('Explore/Show', [
+            'deckId' => $deck,
+        ]);
+    })->whereNumber('deck')->name('explore.show');
 });
 
 require __DIR__.'/auth.php';
