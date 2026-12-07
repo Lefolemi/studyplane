@@ -39,6 +39,8 @@ class HandleInertiaRequests extends Middleware
                     'name' => $user->name,
                     'username' => $user->username,
                     'email' => $user->email,
+                    'avatar_path' => $user->avatar_path,
+                    'avatar_url' => $user->avatar_url,
                     'role' => $user->role,
                     'is_verified' => $user->hasVerifiedEmail(),
                     'tier' => $user->isAdmin() ? 3 : ($user->hasVerifiedEmail() ? 2 : 1),

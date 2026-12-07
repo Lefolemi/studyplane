@@ -136,6 +136,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/profile/username', [ProfileController::class, 'updateUsername'])
         ->middleware('auth')
         ->name('profile.username.update');
+    
+    // Avatar Upload & Removal
+    Route::post('/profile/avatar', [\App\Http\Controllers\ProfileController::class, 'updateAvatar'])->name('profile.avatar.update');
+    Route::delete('/profile/avatar', [\App\Http\Controllers\ProfileController::class, 'destroyAvatar'])->name('profile.avatar.destroy');
 });
 
 require __DIR__.'/auth.php';

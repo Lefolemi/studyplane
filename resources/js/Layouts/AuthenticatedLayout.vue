@@ -1,15 +1,16 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     LayoutDashboard, Compass, Layers, FileEdit,
-    BarChart3, Settings, UserCircle, Bell,
+    BarChart3, Settings, Bell,
     Sun, Moon, BookOpen, Menu, X, Search, ShieldAlert, LogOut
 } from 'lucide-vue-next';
 import { useTheme } from '@/Composables/useTheme';
+import UserAvatar from '@/Components/UserAvatar.vue';
 
 const page = usePage();
-const user = page.props.auth.user;
+const user = computed(() => page.props.auth?.user);
 const mobileOpen = ref(false);
 const searchQuery = ref('');
 const { currentTheme, initTheme, cycleTheme } = useTheme();
@@ -77,10 +78,10 @@ const submitSearch = () => {
             <div class="p-3 border-t space-y-1" style="border-color: var(--border-color);">
                 <Link
                     href="/profile"
-                    class="flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium min-h-[44px]"
+                    class="flex items-center gap-2.5 px-2.5 py-2 rounded-md text-sm font-medium min-h-[44px]"
                     :style="$page.url.startsWith('/profile') ? 'background: var(--accent-primary); color: var(--accent-text);' : ''"
                 >
-                    <UserCircle class="w-4 h-4 shrink-0" />
+                    <UserAvatar :user="user" size="sm" />
                     <div class="truncate">
                         <div class="truncate">{{ user?.name }}</div>
                         <div class="text-xs opacity-70 truncate">@{{ user?.username }}</div>
@@ -146,6 +147,14 @@ const submitSearch = () => {
                         >
                             {{ user.unread_notifications_count }}
                         </span>
+                    </Link>
+
+                    <Link
+                        href="/profile"
+                        class="p-1 rounded-full hover:opacity-85 transition"
+                        title="Account & Profile"
+                    >
+                        <UserAvatar :user="user" size="sm" />
                     </Link>
                 </div>
             </header>

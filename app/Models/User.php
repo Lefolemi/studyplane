@@ -25,6 +25,7 @@ class User extends Authenticatable implements MustVerifyEmail
         'name',
         'username',
         'email',
+        'avatar_path',
         'password',
         'role',
         'theme_preference',
@@ -48,6 +49,15 @@ class User extends Authenticatable implements MustVerifyEmail
     protected $hidden = [
         'password',
         'remember_token',
+    ];
+
+    /**
+     * The accessors to append to the model's array form.
+     *
+     * @var list<string>
+     */
+    protected $appends = [
+        'avatar_url',
     ];
 
     /**
@@ -83,6 +93,21 @@ class User extends Authenticatable implements MustVerifyEmail
                 ['name' => 'Green Mark', 'color' => '#10B981', 'sort_order' => 3],
             ]);
         });
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Accessors
+    |--------------------------------------------------------------------------
+    */
+
+    public function getAvatarUrlAttribute(): ?string
+    {
+        if (!$this->avatar_path) {
+            return null;
+        }
+
+        return asset('storage/' . ltrim($this->avatar_path, '/'));
     }
 
     /*

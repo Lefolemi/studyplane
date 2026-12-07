@@ -10,6 +10,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import DataFilterBar from '@/Components/DataFilterBar.vue';
 import PaginationBar from '@/Components/PaginationBar.vue';
 import ConfirmModal from '@/Components/ConfirmModal.vue';
+import UserAvatar from '@/Components/UserAvatar.vue';
 
 const props = defineProps({
     initialQuery: { type: String, default: '' },
@@ -283,9 +284,12 @@ onMounted(() => {
                             </Link>
                             <p class="text-xs opacity-75 line-clamp-2 mt-1">{{ deck.description || 'No description provided.' }}</p>
                         </div>
-                        <div class="flex items-center justify-between text-xs pt-2 border-t" style="border-color: var(--border-color);">
-                            <span class="opacity-75">{{ deck.entries_count ?? 0 }} items · @{{ deck.user?.username || 'author' }}</span>
-                            <Link :href="route('explore.show', deck.id)" class="font-semibold underline">Preview</Link>
+                        <div class="flex items-center justify-between gap-2 text-xs pt-2 border-t" style="border-color: var(--border-color);">
+                            <div class="flex items-center gap-1.5 min-w-0 opacity-75">
+                                <UserAvatar :user="deck.user" size="xs" />
+                                <span class="truncate">{{ deck.entries_count ?? 0 }} items · @{{ deck.user?.username || 'author' }}</span>
+                            </div>
+                            <Link :href="route('explore.show', deck.id)" class="font-semibold underline shrink-0">Preview</Link>
                         </div>
                     </div>
                 </div>
@@ -346,8 +350,11 @@ onMounted(() => {
                         </div>
 
                         <div class="space-y-3 pt-3 border-t" style="border-color: var(--border-color);">
-                            <div class="flex items-center justify-between text-xs opacity-75">
-                                <span class="truncate">by @{{ deck.user?.username || deck.user?.name || 'student' }}</span>
+                            <div class="flex items-center justify-between gap-2 text-xs opacity-75">
+                                <div class="flex items-center gap-1.5 min-w-0">
+                                    <UserAvatar :user="deck.user" size="xs" />
+                                    <span class="truncate">@{{ deck.user?.username || deck.user?.name || 'student' }}</span>
+                                </div>
                                 <div class="flex items-center gap-3 shrink-0">
                                     <span class="flex items-center gap-1"><ThumbsUp class="w-3.5 h-3.5" /> {{ deck.likes_count ?? 0 }}</span>
                                     <span class="flex items-center gap-1"><ThumbsDown class="w-3.5 h-3.5" /> {{ deck.dislikes_count ?? 0 }}</span>
