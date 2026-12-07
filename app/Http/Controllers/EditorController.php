@@ -17,15 +17,56 @@ class EditorController extends Controller
         'humanities', 'medicine', 'business', 'other',
     ];
 
+    /**
+     * Step 1: Clean Deck Creation view (Metadata & Locked Mode only).
+     */
     public function create(Request $request)
     {
-        return Inertia::render('Editor/Edit', [
-            'deck' => null,
+        return Inertia::render('Editor/Create', [
             'folders' => $request->user()->folders()->get(['id', 'name', 'color']),
             'categories' => self::CATEGORIES,
         ]);
     }
 
+    /**
+     * Store a new deck (starts as draft) and redirect straight into adding entries.
+     */
+    public function store(Request $request)
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'min:3', 'max:120'],
+            'description' => ['nullable', 'string', 'max:1000'],
+            'category' => ['required', Rule::in(self::CATEGORIES)],
+            'folder_id' => [
+                'nullable', 'integer',
+                Rule::exists('folders', 'id')->where('user_id', $user->id),
+            ],
+            'tags' => ['nullable', 'array', 'max:8'],
+            'tags.*' => ['string', 'min:2', 'max:24'],
+            'mode' => ['required', Rule::in(['quiz', 'flashcard'])],
+        ]);
+
+        $deck = Deck::create([
+            'user_id' => $user->id,
+            'folder_id' => $validated['folder_id'] ?? null,
+            'title' => strip_tags($validated['title']),
+            'description' => isset($validated['description']) ? strip_tags($validated['description']) : null,
+            'category' => $validated['category'],
+            'tags' => $this->normalizeTags($validated['tags'] ?? []),
+            'mode' => $validated['mode'], // Permanently locked at creation (FR-EDIT-01)
+            'visibility' => 'draft',
+            'entries_count' => 0,
+        ]);
+
+        return redirect()->route('editor.entries.create', $deck->id)
+            ->with('success', 'Deck created! Now add your first entry.');
+    }
+
+    /**
+     * Deck Settings, Publishing Gates & Entry List Manager.
+     */
     public function edit(Request $request, Deck $deck)
     {
         abort_unless($deck->user_id === $request->user()->id, 403);
@@ -36,88 +77,25 @@ class EditorController extends Controller
             'deck' => $deck,
             'folders' => $request->user()->folders()->get(['id', 'name', 'color']),
             'categories' => self::CATEGORIES,
+            'canPublishPublic' => $request->user()->hasVerifiedEmail(),
         ]);
     }
 
-    public function store(Request $request)
-    {
-        $user = $request->user();
-        $validated = $this->validateDeckPayload($request, isCreate: true);
-        $this->enforceVisibilityGates($user, $validated['visibility'], $validated['entries']);
-
-        $deck = DB::transaction(function () use ($user, $validated) {
-            $deck = Deck::create([
-                'user_id' => $user->id,
-                'folder_id' => $validated['folder_id'] ?? null,
-                'title' => strip_tags($validated['title']),
-                'description' => isset($validated['description']) ? strip_tags($validated['description']) : null,
-                'category' => $validated['category'],
-                'tags' => $this->normalizeTags($validated['tags'] ?? []),
-                'mode' => $validated['mode'], // Permanently locked at creation
-                'visibility' => $validated['visibility'],
-                'entries_count' => count($validated['entries']),
-            ]);
-
-            $this->syncEntries($deck, $validated['entries']);
-
-            return $deck;
-        });
-
-        if ($request->expectsJson()) {
-            return response()->json([
-                'message' => 'Deck saved (' . strtoupper($deck->visibility) . ').',
-                'deck' => $deck->load(['entries' => fn ($q) => $q->orderBy('sort_order')]),
-            ], 201);
-        }
-
-        return redirect()->route('editor.edit', $deck->id)
-            ->with('success', 'Deck saved (' . strtoupper($deck->visibility) . ').');
-    }
-
+    /**
+     * Update Deck Metadata & Visibility Gates.
+     */
     public function update(Request $request, Deck $deck)
     {
         $user = $request->user();
         abort_unless($deck->user_id === $user->id, 403);
 
-        // Reject any attempt to mutate immutable deck.mode (FR-EDIT-01)
         if ($request->filled('mode') && $request->input('mode') !== $deck->mode) {
             throw ValidationException::withMessages([
                 'mode' => 'Deck mode is locked once created and cannot be changed.',
             ]);
         }
 
-        $validated = $this->validateDeckPayload($request, isCreate: false, lockedMode: $deck->mode);
-        $this->enforceVisibilityGates($user, $validated['visibility'], $validated['entries']);
-
-        DB::transaction(function () use ($deck, $validated) {
-            $deck->update([
-                'folder_id' => $validated['folder_id'] ?? null,
-                'title' => strip_tags($validated['title']),
-                'description' => isset($validated['description']) ? strip_tags($validated['description']) : null,
-                'category' => $validated['category'],
-                'tags' => $this->normalizeTags($validated['tags'] ?? []),
-                'visibility' => $validated['visibility'],
-                'entries_count' => count($validated['entries']),
-            ]);
-
-            $this->syncEntries($deck, $validated['entries']);
-        });
-
-        if ($request->expectsJson()) {
-            return response()->json([
-                'message' => 'Deck updated (' . strtoupper($deck->visibility) . ').',
-                'deck' => $deck->fresh()->load(['entries' => fn ($q) => $q->orderBy('sort_order')]),
-            ]);
-        }
-
-        return back()->with('success', 'Deck updated (' . strtoupper($deck->visibility) . ').');
-    }
-
-    private function validateDeckPayload(Request $request, bool $isCreate, ?string $lockedMode = null): array
-    {
-        $user = $request->user();
-
-        $rules = [
+        $validated = $request->validate([
             'title' => ['required', 'string', 'min:3', 'max:120'],
             'description' => ['nullable', 'string', 'max:1000'],
             'category' => ['required', Rule::in(self::CATEGORIES)],
@@ -128,90 +106,265 @@ class EditorController extends Controller
             'tags' => ['nullable', 'array', 'max:8'],
             'tags.*' => ['string', 'min:2', 'max:24'],
             'visibility' => ['required', Rule::in(['draft', 'private', 'public'])],
-            'entries' => ['present', 'array', 'max:500'],
-        ];
+        ]);
 
-        if ($isCreate) {
-            $rules['mode'] = ['required', Rule::in(['quiz', 'flashcard'])];
-        }
+        $entryCount = $deck->entries()->count();
+        $this->enforceVisibilityGates($user, $validated['visibility'], $entryCount);
 
-        $validated = $request->validate($rules);
-        $mode = $isCreate ? $validated['mode'] : $lockedMode;
+        $deck->update([
+            'folder_id' => $validated['folder_id'] ?? null,
+            'title' => strip_tags($validated['title']),
+            'description' => isset($validated['description']) ? strip_tags($validated['description']) : null,
+            'category' => $validated['category'],
+            'tags' => $this->normalizeTags($validated['tags'] ?? []),
+            'visibility' => $validated['visibility'],
+            'entries_count' => $entryCount,
+        ]);
 
-        // Validate every entry strictly against the deck's locked mode
-        $validatedEntries = [];
-        foreach ($validated['entries'] as $idx => $entry) {
-            $num = $idx + 1;
-
-            if ($mode === 'flashcard') {
-                $prompt = trim(strip_tags((string) ($entry['prompt'] ?? '')));
-                $back = trim(strip_tags((string) ($entry['back_content'] ?? '')));
-                if ($prompt === '' || $back === '') {
-                    throw ValidationException::withMessages([
-                        "entries.{$idx}" => "Entry {$num}: Flashcards require both front prompt and back answer.",
-                    ]);
-                }
-
-                $validatedEntries[] = [
-                    'id' => $entry['id'] ?? null,
-                    'entry_type' => 'flashcard',
-                    'prompt' => mb_substr($prompt, 0, 2000),
-                    'back_content' => mb_substr($back, 0, 2000),
-                    'options' => null,
-                    'correct_answer' => null,
-                    'explanation' => isset($entry['explanation']) && trim($entry['explanation']) !== ''
-                        ? mb_substr(trim(strip_tags($entry['explanation'])), 0, 1500)
-                        : null,
-                    'time_limit_seconds' => null,
-                ];
-            } else {
-                $type = $entry['entry_type'] ?? '';
-                if (! in_array($type, ['mcq', 'multi_select', 'true_false', 'short_answer'], true)) {
-                    throw ValidationException::withMessages([
-                        "entries.{$idx}" => "Entry {$num}: Invalid quiz entry type.",
-                    ]);
-                }
-
-                $prompt = trim(strip_tags((string) ($entry['prompt'] ?? '')));
-                if ($prompt === '') {
-                    throw ValidationException::withMessages([
-                        "entries.{$idx}" => "Entry {$num}: Question prompt is required.",
-                    ]);
-                }
-
-                [$options, $correctAnswer] = $this->validateQuizAnswer($type, $entry, $idx, $num);
-
-                $timeLimit = isset($entry['time_limit_seconds']) && $entry['time_limit_seconds'] !== ''
-                    ? (int) $entry['time_limit_seconds']
-                    : null;
-
-                if ($timeLimit !== null && ($timeLimit < 5 || $timeLimit > 300)) {
-                    throw ValidationException::withMessages([
-                        "entries.{$idx}" => "Entry {$num}: Time limit must be between 5 and 300 seconds.",
-                    ]);
-                }
-
-                $validatedEntries[] = [
-                    'id' => $entry['id'] ?? null,
-                    'entry_type' => $type,
-                    'prompt' => mb_substr($prompt, 0, 2000),
-                    'back_content' => null,
-                    'options' => $options,
-                    'correct_answer' => $correctAnswer,
-                    'explanation' => isset($entry['explanation']) && trim($entry['explanation']) !== ''
-                        ? mb_substr(trim(strip_tags($entry['explanation'])), 0, 1500)
-                        : null,
-                    'time_limit_seconds' => $timeLimit,
-                ];
-            }
-        }
-
-        $validated['entries'] = $validatedEntries;
-
-        return $validated;
+        return back()->with('success', 'Deck settings saved (' . strtoupper($deck->visibility) . ').');
     }
 
-    private function validateQuizAnswer(string $type, array $entry, int $idx, int $num): array
+    /**
+     * Dedicated Page: Add a single entry to a deck.
+     */
+    public function createEntry(Request $request, Deck $deck)
+    {
+        abort_unless($deck->user_id === $request->user()->id, 403);
+
+        return Inertia::render('Editor/EntryForm', [
+            'deck' => $deck->only(['id', 'title', 'mode', 'visibility', 'entries_count']),
+            'entry' => null,
+        ]);
+    }
+
+    /**
+     * Store a single new entry (supports "Save & Add Another" or "Save & Finish").
+     */
+    public function storeEntry(Request $request, Deck $deck)
+    {
+        abort_unless($deck->user_id === $request->user()->id, 403);
+
+        if ($deck->entries()->count() >= 500) {
+            throw ValidationException::withMessages([
+                'prompt' => 'Maximum limit of 500 entries per deck reached.',
+            ]);
+        }
+
+        $cleanEntry = $this->validateSingleEntry($request->all(), $deck->mode);
+        $nextOrder = ((int) $deck->entries()->max('sort_order')) + 1;
+
+        DB::transaction(function () use ($deck, $cleanEntry, $nextOrder) {
+            $deck->entries()->create([
+                ...$cleanEntry,
+                'sort_order' => $nextOrder,
+            ]);
+
+            $newCount = $deck->entries()->count();
+            $updates = ['entries_count' => $newCount];
+            if ($deck->visibility === 'draft' && $newCount >= 1) {
+                $updates['visibility'] = 'private';
+            }
+            $deck->update($updates);
+        });
+
+        if ($request->boolean('add_another')) {
+            return redirect()->route('editor.entries.create', $deck->id)
+                ->with('success', 'Entry added! Ready for the next one.');
+        }
+
+        return redirect()->route('editor.edit', $deck->id)
+            ->with('success', 'Entry added to deck.');
+    }
+
+    /**
+     * Dedicated Page: Edit an existing single entry.
+     */
+    public function editEntry(Request $request, Deck $deck, DeckEntry $entry)
+    {
+        abort_unless($deck->user_id === $request->user()->id && $entry->deck_id === $deck->id, 403);
+
+        return Inertia::render('Editor/EntryForm', [
+            'deck' => $deck->only(['id', 'title', 'mode', 'visibility', 'entries_count']),
+            'entry' => $entry,
+        ]);
+    }
+
+    /**
+     * Update an existing single entry.
+     */
+    public function updateEntry(Request $request, Deck $deck, DeckEntry $entry)
+    {
+        abort_unless($deck->user_id === $request->user()->id && $entry->deck_id === $deck->id, 403);
+
+        $cleanEntry = $this->validateSingleEntry($request->all(), $deck->mode);
+        $entry->update($cleanEntry);
+
+        return redirect()->route('editor.edit', $deck->id)
+            ->with('success', 'Entry updated.');
+    }
+
+    /**
+     * Delete a single entry and recalculate entries_count & visibility safety.
+     */
+    public function destroyEntry(Request $request, Deck $deck, DeckEntry $entry)
+    {
+        abort_unless($deck->user_id === $request->user()->id && $entry->deck_id === $deck->id, 403);
+
+        DB::transaction(function () use ($deck, $entry) {
+            $entry->delete();
+
+            // Re-compact sort_order
+            $remaining = $deck->entries()->orderBy('sort_order')->get();
+            foreach ($remaining as $idx => $item) {
+                if ($item->sort_order !== $idx + 1) {
+                    $item->update(['sort_order' => $idx + 1]);
+                }
+            }
+
+            $count = $remaining->count();
+            $updates = ['entries_count' => $count];
+            if ($count === 0) {
+                $updates['visibility'] = 'draft';
+            } elseif ($deck->visibility === 'public' && $count < 3) {
+                $updates['visibility'] = 'private';
+            }
+            $deck->update($updates);
+        });
+
+        return back()->with('success', 'Entry deleted.');
+    }
+
+    /**
+     * Reorder entries from the Deck Manager page.
+     */
+    public function reorderEntries(Request $request, Deck $deck)
+    {
+        abort_unless($deck->user_id === $request->user()->id, 403);
+
+        $validated = $request->validate([
+            'ordered_ids' => ['required', 'array'],
+            'ordered_ids.*' => ['integer'],
+        ]);
+
+        foreach ($validated['ordered_ids'] as $index => $entryId) {
+            DeckEntry::where('id', $entryId)
+                ->where('deck_id', $deck->id)
+                ->update(['sort_order' => $index + 1]);
+        }
+
+        return back()->with('success', 'Entry order updated.');
+    }
+
+    /**
+     * Bulk append parsed CSV/JSON entries (FR-EDIT-03).
+     */
+    public function bulkStoreEntries(Request $request, Deck $deck)
+    {
+        abort_unless($deck->user_id === $request->user()->id, 403);
+
+        $request->validate([
+            'entries' => ['required', 'array', 'min:1', 'max:500'],
+        ]);
+
+        $currentCount = $deck->entries()->count();
+        $remainingSlots = 500 - $currentCount;
+
+        if ($remainingSlots <= 0) {
+            throw ValidationException::withMessages([
+                'entries' => 'This deck has already reached the 500-entry maximum.',
+            ]);
+        }
+
+        $slice = array_slice($request->input('entries'), 0, $remainingSlots);
+        $validatedEntries = [];
+
+        foreach ($slice as $idx => $raw) {
+            $validatedEntries[] = $this->validateSingleEntry($raw, $deck->mode, "Row " . ($idx + 1));
+        }
+
+        DB::transaction(function () use ($deck, $validatedEntries) {
+            $order = ((int) $deck->entries()->max('sort_order')) + 1;
+            foreach ($validatedEntries as $item) {
+                $deck->entries()->create([
+                    ...$item,
+                    'sort_order' => $order++,
+                ]);
+            }
+
+            $newCount = $deck->entries()->count();
+            $updates = ['entries_count' => $newCount];
+            if ($deck->visibility === 'draft' && $newCount >= 1) {
+                $updates['visibility'] = 'private';
+            }
+            $deck->update($updates);
+        });
+
+        return redirect()->route('editor.edit', $deck->id)
+            ->with('success', count($validatedEntries) . ' entr' . (count($validatedEntries) === 1 ? 'y' : 'ies') . ' imported.');
+    }
+
+    private function validateSingleEntry(array $entry, string $mode, string $prefix = ''): array
+    {
+        $label = $prefix ? "{$prefix}: " : '';
+
+        if ($mode === 'flashcard') {
+            $prompt = trim(strip_tags((string) ($entry['prompt'] ?? '')));
+            $back = trim(strip_tags((string) ($entry['back_content'] ?? '')));
+
+            if ($prompt === '') {
+                throw ValidationException::withMessages(['prompt' => "{$label}Front content is required."]);
+            }
+            if ($back === '') {
+                throw ValidationException::withMessages(['back_content' => "{$label}Back content is required."]);
+            }
+
+            return [
+                'entry_type' => 'flashcard',
+                'prompt' => mb_substr($prompt, 0, 2000),
+                'back_content' => mb_substr($back, 0, 2000),
+                'options' => null,
+                'correct_answer' => null,
+                'explanation' => isset($entry['explanation']) && trim((string) $entry['explanation']) !== ''
+                    ? mb_substr(trim(strip_tags((string) $entry['explanation'])), 0, 1500)
+                    : null,
+                'time_limit_seconds' => null,
+            ];
+        }
+
+        $type = $entry['entry_type'] ?? '';
+        if (! in_array($type, ['mcq', 'multi_select', 'true_false', 'short_answer'], true)) {
+            throw ValidationException::withMessages(['entry_type' => "{$label}Invalid quiz entry type."]);
+        }
+
+        $prompt = trim(strip_tags((string) ($entry['prompt'] ?? '')));
+        if ($prompt === '') {
+            throw ValidationException::withMessages(['prompt' => "{$label}Question prompt is required."]);
+        }
+
+        [$options, $correctAnswer] = $this->validateQuizAnswer($type, $entry, $label);
+
+        $timeLimit = isset($entry['time_limit_seconds']) && $entry['time_limit_seconds'] !== ''
+            ? (int) $entry['time_limit_seconds']
+            : null;
+
+        if ($timeLimit !== null && ($timeLimit < 5 || $timeLimit > 300)) {
+            throw ValidationException::withMessages(['time_limit_seconds' => "{$label}Time limit must be between 5 and 300 seconds."]);
+        }
+
+        return [
+            'entry_type' => $type,
+            'prompt' => mb_substr($prompt, 0, 2000),
+            'back_content' => null,
+            'options' => $options,
+            'correct_answer' => $correctAnswer,
+            'explanation' => isset($entry['explanation']) && trim((string) $entry['explanation']) !== ''
+                ? mb_substr(trim(strip_tags((string) $entry['explanation'])), 0, 1500)
+                : null,
+            'time_limit_seconds' => $timeLimit,
+        ];
+    }
+
+    private function validateQuizAnswer(string $type, array $entry, string $label): array
     {
         if (in_array($type, ['mcq', 'multi_select'], true)) {
             $rawOptions = is_array($entry['options'] ?? null) ? $entry['options'] : [];
@@ -221,23 +374,18 @@ class EditorController extends Controller
             ));
 
             if (count($options) < 2 || count($options) > 6) {
-                throw ValidationException::withMessages([
-                    "entries.{$idx}" => "Entry {$num}: Provide 2 to 6 non-empty options.",
-                ]);
+                throw ValidationException::withMessages(['options' => "{$label}Provide 2 to 6 non-empty options."]);
             }
 
             if ($type === 'mcq') {
                 $ans = $entry['correct_answer'] ?? null;
                 if (! is_numeric($ans) || (int) $ans < 0 || (int) $ans >= count($options)) {
-                    throw ValidationException::withMessages([
-                        "entries.{$idx}" => "Entry {$num}: Select a valid correct option.",
-                    ]);
+                    throw ValidationException::withMessages(['correct_answer' => "{$label}Select a valid correct option."]);
                 }
 
                 return [$options, (int) $ans];
             }
 
-            // multi_select
             $ansArray = is_array($entry['correct_answer'] ?? null) ? $entry['correct_answer'] : [];
             $validIndices = array_values(array_unique(array_filter(
                 array_map('intval', $ansArray),
@@ -246,9 +394,7 @@ class EditorController extends Controller
             sort($validIndices);
 
             if (count($validIndices) < 1) {
-                throw ValidationException::withMessages([
-                    "entries.{$idx}" => "Entry {$num}: Select at least one correct option.",
-                ]);
+                throw ValidationException::withMessages(['correct_answer' => "{$label}Select at least one correct option."]);
             }
 
             return [$options, $validIndices];
@@ -257,15 +403,12 @@ class EditorController extends Controller
         if ($type === 'true_false') {
             $ans = filter_var($entry['correct_answer'] ?? null, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
             if ($ans === null) {
-                throw ValidationException::withMessages([
-                    "entries.{$idx}" => "Entry {$num}: Select True or False as the correct answer.",
-                ]);
+                throw ValidationException::withMessages(['correct_answer' => "{$label}Select True or False as the correct answer."]);
             }
 
             return [null, $ans];
         }
 
-        // short_answer
         $rawAccepted = is_array($entry['correct_answer'] ?? null)
             ? $entry['correct_answer']
             : explode(',', (string) ($entry['correct_answer'] ?? ''));
@@ -276,17 +419,15 @@ class EditorController extends Controller
         ));
 
         if (count($accepted) < 1 || count($accepted) > 5) {
-            throw ValidationException::withMessages([
-                "entries.{$idx}" => "Entry {$num}: Provide 1 to 5 accepted short-answer strings.",
-            ]);
+            throw ValidationException::withMessages(['correct_answer' => "{$label}Provide 1 to 5 accepted short-answer strings."]);
         }
 
         return [null, $accepted];
     }
 
-    private function enforceVisibilityGates($user, string $visibility, array $entries): void
+    private function enforceVisibilityGates($user, string $visibility, int $entryCount): void
     {
-        if ($visibility === 'private' && count($entries) < 1) {
+        if ($visibility === 'private' && $entryCount < 1) {
             throw ValidationException::withMessages([
                 'visibility' => 'Private decks require at least 1 valid entry.',
             ]);
@@ -299,48 +440,12 @@ class EditorController extends Controller
                 ]);
             }
 
-            if (count($entries) < 3) {
+            if ($entryCount < 3) {
                 throw ValidationException::withMessages([
                     'visibility' => 'Public decks require at least 3 valid entries.',
                 ]);
             }
         }
-    }
-
-    private function syncEntries(Deck $deck, array $entries): void
-    {
-        $keptIds = [];
-
-        foreach ($entries as $index => $item) {
-            $payload = [
-                'deck_id' => $deck->id,
-                'entry_type' => $item['entry_type'],
-                'prompt' => $item['prompt'],
-                'back_content' => $item['back_content'],
-                'options' => $item['options'],
-                'correct_answer' => $item['correct_answer'],
-                'explanation' => $item['explanation'],
-                'time_limit_seconds' => $item['time_limit_seconds'],
-                'sort_order' => $index + 1,
-            ];
-
-            if (! empty($item['id'])) {
-                $existing = DeckEntry::where('id', $item['id'])->where('deck_id', $deck->id)->first();
-                if ($existing) {
-                    $existing->update($payload);
-                    $keptIds[] = $existing->id;
-                    continue;
-                }
-            }
-
-            $created = DeckEntry::create($payload);
-            $keptIds[] = $created->id;
-        }
-
-        // Remove deleted entries (preserves progress & marks on kept entry IDs)
-        DeckEntry::where('deck_id', $deck->id)
-            ->when(count($keptIds) > 0, fn ($q) => $q->whereNotIn('id', $keptIds))
-            ->delete();
     }
 
     private function normalizeTags(array $tags): array

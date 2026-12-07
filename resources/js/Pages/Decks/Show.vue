@@ -37,6 +37,8 @@ const toggleMark = (entryId, markId) => {
                         <option value="">Unfiled</option>
                         <option v-for="f in folders" :key="f.id" :value="f.id">{{ f.name }}</option>
                     </select>
+
+                    <Link :href="route('editor.entries.create', deck.id)" class="px-3 py-2 border rounded text-xs font-semibold">+ Add Entry</Link>
                     <Link :href="route('editor.edit', deck.id)" class="px-3 py-2 border rounded text-xs font-semibold">Edit Deck</Link>
                     <Link
                         :href="route('study.session', { decks: deck.id })"

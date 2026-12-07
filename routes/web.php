@@ -67,6 +67,15 @@ Route::middleware('auth')->group(function () {
     Route::get('/editor/{deck}', [EditorController::class, 'edit'])->name('editor.edit');
     Route::put('/editor/{deck}', [EditorController::class, 'update'])->name('editor.update');
 
+    // Dedicated Entry Authoring & Bulk Import Routes
+    Route::get('/editor/{deck}/entries/create', [EditorController::class, 'createEntry'])->name('editor.entries.create');
+    Route::post('/editor/{deck}/entries', [EditorController::class, 'storeEntry'])->name('editor.entries.store');
+    Route::post('/editor/{deck}/entries/bulk', [EditorController::class, 'bulkStoreEntries'])->name('editor.entries.bulk');
+    Route::patch('/editor/{deck}/entries/reorder', [EditorController::class, 'reorderEntries'])->name('editor.entries.reorder');
+    Route::get('/editor/{deck}/entries/{entry}/edit', [EditorController::class, 'editEntry'])->name('editor.entries.edit');
+    Route::put('/editor/{deck}/entries/{entry}', [EditorController::class, 'updateEntry'])->name('editor.entries.update');
+    Route::delete('/editor/{deck}/entries/{entry}', [EditorController::class, 'destroyEntry'])->name('editor.entries.destroy');
+
     // Profile
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
