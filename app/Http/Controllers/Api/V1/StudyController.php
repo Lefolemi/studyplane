@@ -365,7 +365,7 @@ class StudyController extends Controller
             SessionEntry::where('study_session_id', $session->id)
                 ->where('deck_entry_id', $entry->id)
                 ->update([
-                    'user_answer' => $validated['rating'],
+                    'user_answer' => json_encode($validated['rating']),
                     'is_correct' => $validated['rating'] !== 'again',
                     'answered_at' => now(),
                 ]);
@@ -485,7 +485,7 @@ class StudyController extends Controller
                         ->where('deck_entry_id', $entry->id)
                         ->update([
                             'is_flagged' => $wasFlagged,
-                            'user_answer' => $rawAnswer,
+                            'user_answer' => $rawAnswer === null ? null : json_encode($rawAnswer),
                             'is_correct' => $isCorrect,
                             'answered_at' => now(),
                         ]);

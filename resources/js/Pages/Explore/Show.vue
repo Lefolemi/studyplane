@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import {
@@ -7,32 +7,63 @@ import {
     MessageSquare, Trash2, Send, Play, AlertTriangle
 } from 'lucide-vue-next';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import PopupPanel from '@/Components/PopupPanel.vue';
+import ConfirmModal from '@/Components/ConfirmModal.vue';
+import PaginationBar from '@/Components/PaginationBar.vue';
+import UserAvatar from '@/Components/UserAvatar.vue';
 
 const props = defineProps({
     deckId: { type: Number, required: true },
 });
 
 const page = usePage();
-const user = page.props.auth?.user;
+const user = computed(() => page.props.auth?.user);
 
 const deck = ref(null);
 const comments = ref([]);
 const loading = ref(true);
 const userVote = ref(null); // 'like' | 'dislike' | null
 const voting = ref(false);
+
+// Clone confirmation modal state
+const showCloneConfirm = ref(false);
 const cloning = ref(false);
 
-// Comments state
+// Entries preview pagination
+const entriesPage = ref(1);
+const entriesPerPage = ref(10);
+
+// Comments state & pagination
 const newComment = ref('');
 const postingComment = ref(false);
 const commentError = ref('');
+const commentsPage = ref(1);
+const commentsPerPage = ref(10);
+const commentToDelete = ref(null);
+const deletingComment = ref(false);
 
-// Report modal state
+// Report modal state (PopupPanel)
 const reportTarget = ref(null); // { type: 'deck' | 'comment', id: number, label: string }
 const reportReason = ref('spam');
 const reportDetails = ref('');
 const reporting = ref(false);
 const statusBanner = ref('');
+
+const formatCategoryLabel = (slug) =>
+    String(slug || 'general')
+        .replace(/_/g, ' ')
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+
+const allEntries = computed(() => deck.value?.entries || []);
+const paginatedEntries = computed(() => {
+    const start = (entriesPage.value - 1) * entriesPerPage.value;
+    return allEntries.value.slice(start, start + entriesPerPage.value);
+});
+
+const paginatedComments = computed(() => {
+    const start = (commentsPage.value - 1) * commentsPerPage.value;
+    return comments.value.slice(start, start + commentsPerPage.value);
+});
 
 const fetchDeckDetails = async () => {
     loading.value = true;
@@ -53,7 +84,7 @@ const fetchDeckDetails = async () => {
 };
 
 const handleVote = async (type) => {
-    if (!user?.is_verified) {
+    if (!user.value?.is_verified && !user.value?.email_verified_at) {
         statusBanner.value = 'Verify your email (Tier 2) to vote on decks.';
         return;
     }
@@ -83,16 +114,24 @@ const handleVote = async (type) => {
     }
 };
 
-const handleClone = async () => {
-    if (!user?.is_verified) {
+const promptClone = () => {
+    if (!user.value?.is_verified && !user.value?.email_verified_at) {
         statusBanner.value = 'Verify your email (Tier 2) to clone decks.';
         return;
     }
+    showCloneConfirm.value = true;
+};
+
+const confirmClone = async () => {
     if (cloning.value) return;
 
     cloning.value = true;
     try {
         const { data } = await axios.post(`/api/v1/explore/${props.deckId}/clone`);
+        if (deck.value) {
+            deck.value.saves_count = (deck.value.saves_count || 0) + 1;
+        }
+        showCloneConfirm.value = false;
         const clonedId = data.deck?.id || data.id;
         if (clonedId) {
             router.visit(route('decks.show', clonedId));
@@ -118,7 +157,11 @@ const submitComment = async () => {
         });
 
         const created = data.comment || data;
+        if (!created.user && user.value) {
+            created.user = user.value;
+        }
         comments.value.unshift(created);
+        commentsPage.value = 1;
         newComment.value = '';
     } catch (err) {
         commentError.value =
@@ -131,17 +174,26 @@ const submitComment = async () => {
     }
 };
 
-const deleteComment = async (commentId) => {
+const confirmDeleteComment = async () => {
+    if (!commentToDelete.value || deletingComment.value) return;
+    deletingComment.value = true;
+
     try {
-        await axios.delete(`/api/v1/comments/${commentId}`);
-        comments.value = comments.value.filter(c => c.id !== commentId);
+        await axios.delete(`/api/v1/comments/${commentToDelete.value.id}`);
+        comments.value = comments.value.filter(c => c.id !== commentToDelete.value.id);
+        commentToDelete.value = null;
+        if (paginatedComments.value.length === 0 && commentsPage.value > 1) {
+            commentsPage.value -= 1;
+        }
     } catch (err) {
         statusBanner.value = err.response?.data?.message || 'Unable to delete comment.';
+    } finally {
+        deletingComment.value = false;
     }
 };
 
 const openReportModal = (type, id, label) => {
-    if (!user?.is_verified) {
+    if (!user.value?.is_verified && !user.value?.email_verified_at) {
         statusBanner.value = 'Verify your email (Tier 2) to submit moderation reports.';
         return;
     }
@@ -185,7 +237,7 @@ onMounted(fetchDeckDetails);
 
             <div v-if="statusBanner" class="p-3 border rounded text-xs font-semibold flex items-center justify-between" style="background: var(--bg-surface); border-color: var(--accent-primary);">
                 <span>{{ statusBanner }}</span>
-                <button @click="statusBanner = ''" class="underline ml-4">Dismiss</button>
+                <button type="button" @click="statusBanner = ''" class="underline ml-4">Dismiss</button>
             </div>
 
             <div v-if="loading" class="p-10 border rounded-lg text-center text-sm opacity-70" style="background: var(--bg-surface); border-color: var(--border-color);">
@@ -196,13 +248,14 @@ onMounted(fetchDeckDetails);
                 <!-- Deck Header Card -->
                 <section class="p-6 border rounded-lg space-y-4" style="background: var(--bg-surface); border-color: var(--border-color);">
                     <div class="flex flex-wrap items-start justify-between gap-4">
-                        <div class="space-y-1">
+                        <div class="space-y-1.5">
                             <div class="text-xs uppercase opacity-75">
-                                {{ deck.mode }} · {{ deck.category || 'General' }} · {{ deck.entries?.length ?? deck.entries_count ?? 0 }} items
+                                {{ deck.mode }} · {{ formatCategoryLabel(deck.category) }} · {{ allEntries.length || deck.entries_count || 0 }} items
                             </div>
                             <h1 class="text-2xl font-bold">{{ deck.title }}</h1>
-                            <div class="text-xs opacity-75">
-                                Published by <strong>@{{ deck.user?.username || deck.user?.name || 'student' }}</strong>
+                            <div class="flex items-center gap-2 text-xs opacity-80 pt-0.5">
+                                <UserAvatar :user="deck.user" size="xs" />
+                                <span>Published by <strong>@{{ deck.user?.username || deck.user?.name || 'student' }}</strong></span>
                             </div>
                         </div>
 
@@ -217,7 +270,7 @@ onMounted(fetchDeckDetails);
 
                             <button
                                 type="button"
-                                @click="handleClone"
+                                @click="promptClone"
                                 :disabled="cloning"
                                 class="px-4 py-2 rounded text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
                                 style="background: var(--accent-primary); color: var(--accent-text);"
@@ -276,14 +329,21 @@ onMounted(fetchDeckDetails);
 
                 <!-- Entries Preview -->
                 <section class="space-y-3">
-                    <h2 class="text-sm font-bold uppercase opacity-75">Deck Contents Preview</h2>
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-sm font-bold uppercase opacity-75">
+                            Deck Contents Preview ({{ allEntries.length }})
+                        </h2>
+                    </div>
+
                     <div
-                        v-for="(entry, idx) in deck.entries || []"
+                        v-for="(entry, idx) in paginatedEntries"
                         :key="entry.id"
                         class="p-4 border rounded-lg space-y-2"
                         style="background: var(--bg-surface); border-color: var(--border-color);"
                     >
-                        <div class="text-[11px] font-bold uppercase opacity-65">Item {{ idx + 1 }} · {{ entry.entry_type }}</div>
+                        <div class="text-[11px] font-bold uppercase opacity-65">
+                            Item {{ (entriesPage - 1) * entriesPerPage + idx + 1 }} · {{ entry.entry_type }}
+                        </div>
                         <div class="text-sm font-medium whitespace-pre-line">{{ entry.prompt }}</div>
                         <div v-if="entry.back_content" class="text-sm opacity-80 border-t pt-2 whitespace-pre-line" style="border-color: var(--border-color);">
                             {{ entry.back_content }}
@@ -292,6 +352,16 @@ onMounted(fetchDeckDetails);
                             <div v-for="(opt, i) in entry.options" :key="i">• {{ opt }}</div>
                         </div>
                     </div>
+
+                    <PaginationBar
+                        v-if="allEntries.length > entriesPerPage"
+                        :current-page="entriesPage"
+                        :total-items="allEntries.length"
+                        :per-page="entriesPerPage"
+                        :per-page-options="[10, 25, 50]"
+                        @update:current-page="entriesPage = $event"
+                        @update:per-page="entriesPerPage = $event; entriesPage = 1"
+                    />
                 </section>
 
                 <!-- Comments Thread -->
@@ -300,7 +370,7 @@ onMounted(fetchDeckDetails);
                         <MessageSquare class="w-4 h-4" /> Discussion ({{ comments.length }})
                     </h2>
 
-                    <form v-if="user?.is_verified" @submit.prevent="submitComment" class="space-y-2">
+                    <form v-if="user?.is_verified || user?.email_verified_at" @submit.prevent="submitComment" class="space-y-2">
                         <textarea
                             v-model="newComment"
                             rows="2"
@@ -329,27 +399,30 @@ onMounted(fetchDeckDetails);
                     </div>
 
                     <div v-else class="divide-y" style="border-color: var(--border-color);">
-                        <div v-for="c in comments" :key="c.id" class="py-3 flex items-start justify-between gap-3">
-                            <div class="space-y-1">
-                                <div class="text-xs font-semibold">
-                                    @{{ c.user?.username || c.user?.name || 'student' }}
-                                    <span class="font-normal opacity-60 ml-2">{{ c.created_at ? new Date(c.created_at).toLocaleDateString() : '' }}</span>
+                        <div v-for="c in paginatedComments" :key="c.id" class="py-3 flex items-start justify-between gap-3">
+                            <div class="flex items-start gap-2.5 min-w-0">
+                                <UserAvatar :user="c.user" size="xs" class="mt-0.5" />
+                                <div class="space-y-1 min-w-0">
+                                    <div class="text-xs font-semibold">
+                                        @{{ c.user?.username || c.user?.name || 'student' }}
+                                        <span class="font-normal opacity-60 ml-2">{{ c.created_at ? new Date(c.created_at).toLocaleDateString() : '' }}</span>
+                                    </div>
+                                    <p class="text-sm opacity-90 whitespace-pre-line break-words">{{ c.body ?? c.content }}</p>
                                 </div>
-                                <p class="text-sm opacity-90 whitespace-pre-line">{{ c.body ?? c.content }}</p>
                             </div>
 
                             <div class="flex items-center gap-2 shrink-0">
                                 <button
-                                    v-if="user && (user.id === c.user_id || user.tier === 3)"
+                                    v-if="user && (user.id === c.user_id || user.tier === 3 || user.role === 'admin')"
                                     type="button"
-                                    @click="deleteComment(c.id)"
+                                    @click="commentToDelete = c"
                                     class="p-1.5 text-red-500 hover:opacity-80"
                                     title="Delete comment"
                                 >
                                     <Trash2 class="w-3.5 h-3.5" />
                                 </button>
                                 <button
-                                    v-else-if="user?.is_verified"
+                                    v-else-if="user?.is_verified || user?.email_verified_at"
                                     type="button"
                                     @click="openReportModal('comment', c.id, 'Comment')"
                                     class="p-1.5 opacity-60 hover:opacity-100"
@@ -360,15 +433,54 @@ onMounted(fetchDeckDetails);
                             </div>
                         </div>
                     </div>
+
+                    <PaginationBar
+                        v-if="comments.length > commentsPerPage"
+                        :current-page="commentsPage"
+                        :total-items="comments.length"
+                        :per-page="commentsPerPage"
+                        :per-page-options="[10, 25]"
+                        @update:current-page="commentsPage = $event"
+                        @update:per-page="commentsPerPage = $event; commentsPage = 1"
+                    />
                 </section>
             </template>
 
-            <!-- Report Modal -->
-            <div v-if="reportTarget" class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-                <div class="w-full max-w-md p-6 border rounded-lg space-y-4" style="background: var(--bg-surface); border-color: var(--border-color);">
-                    <div class="flex items-center gap-2 font-bold text-base">
-                        <AlertTriangle class="w-5 h-5 text-amber-500" />
-                        <span>Report {{ reportTarget.label }}</span>
+            <!-- Clone Confirmation Modal -->
+            <ConfirmModal
+                :show="showCloneConfirm"
+                title="Clone Community Deck"
+                :message="`Clone &quot;${deck?.title}&quot; (${allEntries.length || deck?.entries_count || 0} entries) into your personal library? You will receive an independent editable copy.`"
+                confirm-label="Clone to Library"
+                :danger="false"
+                :processing="cloning"
+                @update:show="!$event && !cloning && (showCloneConfirm = false)"
+                @confirm="confirmClone"
+            />
+
+            <!-- Delete Comment Confirmation Modal -->
+            <ConfirmModal
+                :show="Boolean(commentToDelete)"
+                title="Delete Comment"
+                message="Are you sure you want to permanently remove this comment?"
+                confirm-label="Delete Comment"
+                :danger="true"
+                :processing="deletingComment"
+                @update:show="!$event && !deletingComment && (commentToDelete = null)"
+                @confirm="confirmDeleteComment"
+            />
+
+            <!-- Centered Report Modal using PopupPanel -->
+            <PopupPanel
+                :show="Boolean(reportTarget)"
+                :title="reportTarget ? `Report ${reportTarget.label}` : 'Report Content'"
+                max-width="md"
+                @update:show="!$event && !reporting && (reportTarget = null)"
+            >
+                <div class="p-6 space-y-4">
+                    <div class="flex items-start gap-2.5 p-3 rounded border text-xs" style="background: var(--bg-subtle); border-color: var(--border-color);">
+                        <AlertTriangle class="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                        <span>Flag this {{ reportTarget?.type }} for moderator review under StudyPlane community guidelines.</span>
                     </div>
 
                     <div class="space-y-2">
@@ -397,20 +509,28 @@ onMounted(fetchDeckDetails);
                         />
                     </div>
 
-                    <div class="flex justify-end gap-2 pt-2">
-                        <button type="button" @click="reportTarget = null" class="px-4 py-2 border rounded text-xs">Cancel</button>
+                    <div class="flex justify-end gap-2 pt-2 border-t" style="border-color: var(--border-color);">
+                        <button
+                            type="button"
+                            @click="reportTarget = null"
+                            :disabled="reporting"
+                            class="px-4 py-2 border rounded text-xs font-medium"
+                            style="border-color: var(--border-color);"
+                        >
+                            Cancel
+                        </button>
                         <button
                             type="button"
                             @click="submitReport"
                             :disabled="reporting"
-                            class="px-4 py-2 rounded text-xs font-semibold"
+                            class="px-4 py-2 rounded text-xs font-semibold disabled:opacity-50"
                             style="background: var(--accent-primary); color: var(--accent-text);"
                         >
                             {{ reporting ? 'Submitting...' : 'Submit Report' }}
                         </button>
                     </div>
                 </div>
-            </div>
+            </PopupPanel>
         </div>
     </AuthenticatedLayout>
 </template>
