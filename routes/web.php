@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\DeckController;
 use App\Http\Controllers\EditorController;
 use App\Http\Controllers\FolderController;
@@ -24,9 +25,9 @@ Route::get('/terms', fn () => Inertia::render('Legal/Terms'))->name('terms');
 Route::get('/privacy', fn () => Inertia::render('Legal/Privacy'))->name('privacy');
 Route::get('/help', fn () => Inertia::render('Legal/Help'))->name('help');
 
-Route::get('/dashboard', function () {
-    return Inertia::render('Dashboard');
-})->middleware(['auth'])->name('dashboard');
+Route::get('/dashboard', [DashboardController::class, 'page'])
+    ->middleware(['auth'])
+    ->name('dashboard');
 
 Route::middleware('auth')->group(function () {
     Route::patch('/user/preferences', [UserPreferenceController::class, 'update'])->name('user.preferences.update');

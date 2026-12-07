@@ -1,33 +1,107 @@
 <script setup>
-import { ref, onMounted, watch } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import {
-    Search, Compass, ThumbsUp, ThumbsDown, Copy,
-    Layers, Sparkles, Filter, Eye, CheckCircle2
+    Compass, ThumbsUp, ThumbsDown, Copy,
+    Layers, Sparkles, Eye, CheckCircle2
 } from 'lucide-vue-next';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import DataFilterBar from '@/Components/DataFilterBar.vue';
+import PaginationBar from '@/Components/PaginationBar.vue';
+import ConfirmModal from '@/Components/ConfirmModal.vue';
 
 const props = defineProps({
     initialQuery: { type: String, default: '' },
     initialCategory: { type: String, default: '' },
     initialMode: { type: String, default: '' },
+    categories: {
+        type: Array,
+        default: () => [
+            'computer_science',
+            'mathematics',
+            'biology',
+            'chemistry',
+            'physics',
+            'history',
+            'languages',
+            'medicine',
+            'law',
+            'economics',
+            'general',
+        ],
+    },
 });
 
 const page = usePage();
 const user = page.props.auth?.user;
 
-const search = ref(props.initialQuery);
-const category = ref(props.initialCategory);
-const mode = ref(props.initialMode);
-const sort = ref('popular');
+// Search, Filter & Pagination State
+const searchQuery = ref(props.initialQuery);
+const filterValues = ref({
+    category: props.initialCategory,
+    mode: props.initialMode,
+});
+const sortBy = ref('popular');
+const currentPage = ref(1);
+const perPage = ref(12);
 
 const decks = ref([]);
 const recommended = ref([]);
 const pagination = ref({ current_page: 1, last_page: 1, total: 0 });
 const loading = ref(true);
-const cloningId = ref(null);
 const toastMessage = ref('');
+
+// Clone Confirmation Modal State
+const deckToClone = ref(null);
+const cloning = ref(false);
+
+const formatCategoryLabel = (slug) =>
+    String(slug)
+        .replace(/_/g, ' ')
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+
+const categoryOptions = computed(() => {
+    const merged = new Set([
+        ...props.categories,
+        ...decks.value.map((d) => d.category).filter(Boolean),
+    ]);
+    return Array.from(merged).map((cat) => ({
+        value: cat,
+        label: formatCategoryLabel(cat),
+    }));
+});
+
+const filterConfigs = computed(() => [
+    {
+        key: 'category',
+        label: 'Category',
+        allLabel: 'All Categories',
+        value: filterValues.value.category,
+        options: categoryOptions.value,
+    },
+    {
+        key: 'mode',
+        label: 'Study Mode',
+        allLabel: 'All Modes',
+        value: filterValues.value.mode,
+        options: [
+            { value: 'flashcard', label: 'Flashcards' },
+            { value: 'quiz', label: 'Quizzes' },
+        ],
+    },
+]);
+
+const sortConfig = computed(() => ({
+    label: 'Sort By',
+    value: sortBy.value,
+    defaultValue: 'popular',
+    options: [
+        { value: 'popular', label: 'Most Popular' },
+        { value: 'newest', label: 'Newest First' },
+        { value: 'top_rated', label: 'Top Rated' },
+    ],
+}));
 
 const showToast = (msg) => {
     toastMessage.value = msg;
@@ -36,17 +110,18 @@ const showToast = (msg) => {
     }, 3500);
 };
 
-const fetchDecks = async (pageNum = 1) => {
+const fetchDecks = async (pageNum = currentPage.value) => {
     loading.value = true;
     try {
         const { data } = await axios.get('/api/v1/explore', {
             params: {
-                q: search.value || undefined,
-                search: search.value || undefined,
-                category: category.value || undefined,
-                mode: mode.value || undefined,
-                sort: sort.value || undefined,
+                q: searchQuery.value.trim() || undefined,
+                search: searchQuery.value.trim() || undefined,
+                category: filterValues.value.category || undefined,
+                mode: filterValues.value.mode || undefined,
+                sort: sortBy.value || undefined,
                 page: pageNum,
+                per_page: perPage.value,
             },
         });
 
@@ -56,7 +131,7 @@ const fetchDecks = async (pageNum = 1) => {
         } else if (Array.isArray(data.data)) {
             decks.value = data.data;
             pagination.value = {
-                current_page: data.current_page ?? 1,
+                current_page: data.current_page ?? pageNum,
                 last_page: data.last_page ?? 1,
                 total: data.total ?? data.data.length,
             };
@@ -64,11 +139,12 @@ const fetchDecks = async (pageNum = 1) => {
             const list = Array.isArray(data.decks) ? data.decks : data.decks.data || [];
             decks.value = list;
             pagination.value = {
-                current_page: data.decks.current_page ?? 1,
+                current_page: data.decks.current_page ?? pageNum,
                 last_page: data.decks.last_page ?? 1,
                 total: data.decks.total ?? list.length,
             };
         }
+        currentPage.value = pagination.value.current_page;
     } finally {
         loading.value = false;
     }
@@ -84,36 +160,59 @@ const fetchRecommended = async () => {
     }
 };
 
-const applyFilters = () => {
-    fetchDecks(1);
+const handleFilterUpdate = ({ key, value }) => {
+    filterValues.value[key] = value;
 };
 
-const cloneDeck = async (deck) => {
-    if (!user?.is_verified) {
+const resetFilters = () => {
+    searchQuery.value = '';
+    filterValues.value = { category: '', mode: '' };
+    sortBy.value = 'popular';
+    currentPage.value = 1;
+};
+
+const promptCloneDeck = (deck) => {
+    if (!user?.is_verified && !user?.email_verified_at) {
         showToast('Verify your email (Tier 2) to clone community decks.');
         return;
     }
-    if (cloningId.value) return;
+    deckToClone.value = deck;
+};
 
-    cloningId.value = deck.id;
+const confirmCloneDeck = async () => {
+    if (!deckToClone.value || cloning.value) return;
+    const target = deckToClone.value;
+    cloning.value = true;
+
     try {
-        const { data } = await axios.post(`/api/v1/explore/${deck.id}/clone`);
-        deck.saves_count = (deck.saves_count || 0) + 1;
+        const { data } = await axios.post(`/api/v1/explore/${target.id}/clone`);
+        target.saves_count = (target.saves_count || 0) + 1;
         const clonedId = data.deck?.id || data.id;
-        showToast(`Cloned "${deck.title}" to your library!`);
+        deckToClone.value = null;
+        showToast(`Cloned "${target.title}" to your library!`);
         if (clonedId) {
             router.visit(route('decks.show', clonedId));
         }
     } catch (err) {
         showToast(err.response?.data?.message || 'Unable to clone deck.');
     } finally {
-        cloningId.value = null;
+        cloning.value = false;
     }
 };
 
-watch(() => props.initialQuery, (val) => {
-    search.value = val;
+watch([searchQuery, filterValues, sortBy, perPage], () => {
+    currentPage.value = 1;
     fetchDecks(1);
+}, { deep: true });
+
+watch(currentPage, (newPage, oldPage) => {
+    if (newPage !== oldPage && newPage !== pagination.value.current_page) {
+        fetchDecks(newPage);
+    }
+});
+
+watch(() => props.initialQuery, (val) => {
+    searchQuery.value = val;
 });
 
 onMounted(() => {
@@ -125,7 +224,7 @@ onMounted(() => {
 <template>
     <AuthenticatedLayout>
         <div class="max-w-6xl mx-auto space-y-6">
-            <!-- Header & Search Controls -->
+            <!-- Header -->
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                     <h1 class="text-2xl font-bold flex items-center gap-2">
@@ -136,65 +235,35 @@ onMounted(() => {
                     </p>
                 </div>
 
-                <div v-if="toastMessage" class="px-3 py-2 rounded border text-xs font-semibold flex items-center gap-2" style="background: var(--bg-surface); border-color: var(--accent-primary);">
+                <div
+                    v-if="toastMessage"
+                    class="px-3 py-2 rounded border text-xs font-semibold flex items-center gap-2"
+                    style="background: var(--bg-surface); border-color: var(--accent-primary);"
+                >
                     <CheckCircle2 class="w-4 h-4 shrink-0" />
                     <span>{{ toastMessage }}</span>
                 </div>
             </div>
 
-            <!-- Filter Bar -->
-            <form @submit.prevent="applyFilters" class="p-4 border rounded-lg grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3" style="background: var(--bg-surface); border-color: var(--border-color);">
-                <div class="relative lg:col-span-2">
-                    <Search class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 opacity-60" />
-                    <input
-                        v-model="search"
-                        type="search"
-                        placeholder="Search by title, topic, or tag..."
-                        class="w-full pl-9 pr-3 py-2 text-sm rounded border"
-                        style="background: var(--bg-primary); border-color: var(--border-color); color: var(--text-primary);"
-                    />
-                </div>
-
-                <input
-                    v-model="category"
-                    type="text"
-                    placeholder="Category (e.g. CS, Biology)"
-                    class="px-3 py-2 text-sm rounded border"
-                    style="background: var(--bg-primary); border-color: var(--border-color); color: var(--text-primary);"
-                />
-
-                <select
-                    v-model="mode"
-                    class="px-3 py-2 text-sm rounded border"
-                    style="background: var(--bg-primary); border-color: var(--border-color); color: var(--text-primary);"
-                >
-                    <option value="">All Modes</option>
-                    <option value="flashcard">Flashcards</option>
-                    <option value="quiz">Quizzes</option>
-                </select>
-
-                <div class="flex gap-2">
-                    <select
-                        v-model="sort"
-                        class="flex-1 px-3 py-2 text-sm rounded border"
-                        style="background: var(--bg-primary); border-color: var(--border-color); color: var(--text-primary);"
-                    >
-                        <option value="popular">Most Popular</option>
-                        <option value="newest">Newest</option>
-                        <option value="top_rated">Top Rated</option>
-                    </select>
-                    <button
-                        type="submit"
-                        class="px-4 py-2 rounded text-xs font-semibold flex items-center gap-1.5"
-                        style="background: var(--accent-primary); color: var(--accent-text);"
-                    >
-                        <Filter class="w-3.5 h-3.5" /> Filter
-                    </button>
-                </div>
-            </form>
+            <!-- Reusable Search & Centered Filter/Sort Modal Bar -->
+            <DataFilterBar
+                :search="searchQuery"
+                search-placeholder="Search public decks by title, topic, or #tag..."
+                :filters="filterConfigs"
+                :sort="sortConfig"
+                :total-count="pagination.total"
+                :filtered-count="decks.length"
+                @update:search="searchQuery = $event"
+                @update:filter="handleFilterUpdate"
+                @update:sort="sortBy = $event"
+                @reset="resetFilters"
+            />
 
             <!-- Recommended Strip -->
-            <section v-if="recommended.length > 0 && !search && !category && !mode" class="space-y-3">
+            <section
+                v-if="recommended.length > 0 && !searchQuery && !filterValues.category && !filterValues.mode"
+                class="space-y-3"
+            >
                 <h2 class="text-xs font-bold uppercase tracking-wider opacity-75 flex items-center gap-1.5">
                     <Sparkles class="w-3.5 h-3.5" /> Recommended For You
                 </h2>
@@ -206,7 +275,9 @@ onMounted(() => {
                         style="background: var(--bg-surface); border-color: var(--border-color);"
                     >
                         <div>
-                            <div class="text-[11px] uppercase opacity-70">{{ deck.mode }} · {{ deck.category || 'General' }}</div>
+                            <div class="text-[11px] uppercase opacity-70">
+                                {{ deck.mode }} · {{ formatCategoryLabel(deck.category || 'general') }}
+                            </div>
                             <Link :href="route('explore.show', deck.id)" class="font-bold text-base hover:underline line-clamp-1 mt-0.5">
                                 {{ deck.title }}
                             </Link>
@@ -221,19 +292,24 @@ onMounted(() => {
             </section>
 
             <!-- Main Public Decks Grid -->
-            <section class="space-y-3">
-                <div class="flex items-center justify-between text-xs opacity-75">
-                    <span>Showing {{ decks.length }} of {{ pagination.total }} public decks</span>
-                </div>
-
+            <section class="space-y-4">
                 <div v-if="loading" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     <div v-for="n in 6" :key="n" class="h-44 border rounded-lg animate-pulse" style="background: var(--bg-surface); border-color: var(--border-color);" />
                 </div>
 
-                <div v-else-if="decks.length === 0" class="p-10 border rounded-lg text-center space-y-2" style="background: var(--bg-surface); border-color: var(--border-color);">
+                <div v-else-if="decks.length === 0" class="p-10 border rounded-lg text-center space-y-3" style="background: var(--bg-surface); border-color: var(--border-color);">
                     <Layers class="w-8 h-8 mx-auto opacity-50" />
                     <div class="font-semibold text-sm">No matching public decks found</div>
-                    <p class="text-xs opacity-70">Try clearing your search filters or check back later.</p>
+                    <p class="text-xs opacity-70">Try clearing your search or filter criteria.</p>
+                    <button
+                        v-if="searchQuery || filterValues.category || filterValues.mode"
+                        type="button"
+                        @click="resetFilters"
+                        class="px-3.5 py-1.5 border rounded text-xs font-medium"
+                        style="border-color: var(--border-color);"
+                    >
+                        Clear Filters
+                    </button>
                 </div>
 
                 <div v-else class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -245,7 +321,7 @@ onMounted(() => {
                     >
                         <div class="space-y-2">
                             <div class="flex items-center justify-between gap-2 text-[11px] uppercase opacity-75">
-                                <span>{{ deck.mode }} · {{ deck.category || 'General' }}</span>
+                                <span>{{ deck.mode }} · {{ formatCategoryLabel(deck.category || 'general') }}</span>
                                 <span>{{ deck.entries_count ?? 0 }} cards</span>
                             </div>
 
@@ -290,32 +366,40 @@ onMounted(() => {
 
                                 <button
                                     type="button"
-                                    @click="cloneDeck(deck)"
-                                    :disabled="cloningId === deck.id"
-                                    class="flex-1 py-2 px-3 rounded text-xs font-semibold flex items-center justify-center gap-1.5 disabled:opacity-50"
+                                    @click="promptCloneDeck(deck)"
+                                    class="flex-1 py-2 px-3 rounded text-xs font-semibold flex items-center justify-center gap-1.5"
                                     style="background: var(--accent-primary); color: var(--accent-text);"
                                 >
-                                    <Copy class="w-3.5 h-3.5" />
-                                    {{ cloningId === deck.id ? 'Cloning...' : 'Clone' }}
+                                    <Copy class="w-3.5 h-3.5" /> Clone
                                 </button>
                             </div>
                         </div>
                     </article>
                 </div>
 
-                <!-- Pagination -->
-                <div v-if="pagination.last_page > 1" class="flex justify-center gap-2 pt-4">
-                    <button
-                        v-for="p in pagination.last_page"
-                        :key="p"
-                        @click="fetchDecks(p)"
-                        class="px-3 py-1.5 border rounded text-xs font-semibold"
-                        :style="p === pagination.current_page ? 'background: var(--accent-primary); color: var(--accent-text);' : 'border-color: var(--border-color);'"
-                    >
-                        {{ p }}
-                    </button>
-                </div>
+                <!-- Reusable Pagination Bar -->
+                <PaginationBar
+                    v-if="!loading && pagination.total > 0"
+                    :current-page="currentPage"
+                    :total-items="pagination.total"
+                    :per-page="perPage"
+                    :per-page-options="[12, 24, 48]"
+                    @update:current-page="currentPage = $event"
+                    @update:per-page="perPage = $event"
+                />
             </section>
         </div>
+
+        <!-- Centered Clone Confirmation Modal -->
+        <ConfirmModal
+            :show="Boolean(deckToClone)"
+            title="Clone Community Deck"
+            :message="`Clone &quot;${deckToClone?.title}&quot; (${deckToClone?.entries_count ?? 0} entries) into your personal library? You will receive an independent editable copy.`"
+            confirm-label="Clone to Library"
+            :danger="false"
+            :processing="cloning"
+            @update:show="!$event && !cloning && (deckToClone = null)"
+            @confirm="confirmCloneDeck"
+        />
     </AuthenticatedLayout>
 </template>
