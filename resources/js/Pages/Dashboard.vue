@@ -3,10 +3,12 @@ import { ref, computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import {
     Flame, Trophy, Layers, Play, PlusCircle, Compass,
-    BarChart3, CheckCircle2, Clock, Sparkles, ArrowRight, Search, X
+    BarChart3, CheckCircle2, Clock, Sparkles, ArrowRight,
+    Search, X, Target, TrendingUp, Award, FolderKanban, Upload
 } from 'lucide-vue-next';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import PopupPanel from '@/Components/PopupPanel.vue';
+import ActivityDotChart from '@/Components/Charts/ActivityDotChart.vue';
 
 const props = defineProps({
     dashboardData: {
@@ -24,14 +26,57 @@ const dashboard = computed(() => ({
         longest_streak: props.dashboardData?.streak?.longest_streak ?? user.longest_streak ?? 0,
         studied_today: props.dashboardData?.streak?.studied_today ?? false,
         entries_reviewed_today: props.dashboardData?.streak?.entries_reviewed_today ?? 0,
+        daily_goal: props.dashboardData?.streak?.daily_goal ?? 20,
     },
+    summary: {
+        total_decks: props.dashboardData?.summary?.total_decks ?? 0,
+        total_entries: props.dashboardData?.summary?.total_entries ?? 0,
+        total_study_seconds: props.dashboardData?.summary?.total_study_seconds ?? 0,
+        active_days_30: props.dashboardData?.summary?.active_days_30 ?? 0,
+        quiz_accuracy_percent: props.dashboardData?.summary?.quiz_accuracy_percent ?? 0,
+        total_quiz_correct: props.dashboardData?.summary?.total_quiz_correct ?? 0,
+        total_quiz_answered: props.dashboardData?.summary?.total_quiz_answered ?? 0,
+        mastery: {
+            mastered: props.dashboardData?.summary?.mastery?.mastered ?? 0,
+            learning: props.dashboardData?.summary?.mastery?.learning ?? 0,
+            lapsed: props.dashboardData?.summary?.mastery?.lapsed ?? 0,
+            new: props.dashboardData?.summary?.mastery?.new ?? 0,
+        },
+    },
+    recent_logs: props.dashboardData?.recent_logs ?? [],
     due_entries_count: props.dashboardData?.due_entries_count ?? 0,
     recent_decks: props.dashboardData?.recent_decks ?? [],
     recommended_decks: props.dashboardData?.recommended_decks ?? [],
 }));
 
+const chartDays = ref(14);
 const quickSearch = ref('');
 const previewDeck = ref(null);
+
+const dailyGoalPercent = computed(() => {
+    const goal = Math.max(1, dashboard.value.streak.daily_goal);
+    return Math.min(100, Math.round((dashboard.value.streak.entries_reviewed_today / goal) * 100));
+});
+
+const formattedFocusTime = computed(() => {
+    const totalSec = dashboard.value.summary.total_study_seconds || 0;
+    const hours = Math.floor(totalSec / 3600);
+    const minutes = Math.floor((totalSec % 3600) / 60);
+    if (hours > 0) return `${hours}h ${minutes}m`;
+    if (minutes > 0) return `${minutes}m`;
+    return `${totalSec}s`;
+});
+
+const masteryPercent = computed(() => {
+    const total = dashboard.value.summary.total_entries;
+    if (!total) return 0;
+    return Math.round((dashboard.value.summary.mastery.mastered / total) * 100);
+});
+
+const pct = (part, total) => {
+    if (!total || total <= 0) return 0;
+    return Math.min(100, Math.round((part / total) * 100));
+};
 
 const filteredRecentDecks = computed(() => {
     const q = quickSearch.value.trim().toLowerCase();
@@ -52,40 +97,82 @@ const filteredRecentDecks = computed(() => {
 <template>
     <AuthenticatedLayout>
         <div class="max-w-6xl mx-auto space-y-6">
-            <!-- Top Welcome & Quick Actions -->
-            <div class="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                    <h1 class="text-2xl font-bold">
-                        Welcome back, {{ user.name }}
-                    </h1>
-                    <p class="text-xs opacity-75 mt-1">
-                        {{ dashboard.streak.studied_today
-                            ? `Daily goal active: ${dashboard.streak.entries_reviewed_today} entries reviewed today.`
-                            : 'Complete a study session today to extend your streak.' }}
-                    </p>
+            <!-- Hero Command Header Banner -->
+            <header
+                class="p-5 sm:p-6 border rounded-xl relative overflow-hidden"
+                style="background: var(--bg-surface); border-color: var(--border-color);"
+            >
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                    <div class="space-y-2 max-w-2xl">
+                        <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider opacity-75">
+                            <span
+                                class="px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1"
+                                style="border-color: var(--border-color); background: var(--bg-primary);"
+                            >
+                                <Sparkles class="w-3 h-3" /> Command Center
+                            </span>
+                            <span>{{ dashboard.summary.total_decks }} Decks · {{ dashboard.summary.total_entries }} Total Entries</span>
+                        </div>
+
+                        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                            Welcome back, {{ user.name }}
+                        </h1>
+
+                        <p class="text-xs sm:text-sm opacity-80">
+                            {{ dashboard.due_entries_count > 0
+                                ? `You have ${dashboard.due_entries_count} spaced-repetition cards due for review right now.`
+                                : dashboard.streak.studied_today
+                                    ? `All due cards cleared! You've reviewed ${dashboard.streak.entries_reviewed_today} entries today.`
+                                    : 'Your due queue is clear. Start a practice session or build a new deck.' }}
+                        </p>
+                    </div>
+
+                    <!-- Primary Action Cluster -->
+                    <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                        <Link
+                            :href="route('editor.create')"
+                            class="px-4 py-2.5 border rounded-lg text-xs font-semibold flex items-center gap-1.5 hover:opacity-85 transition"
+                            style="border-color: var(--border-color); background: var(--bg-primary);"
+                        >
+                            <PlusCircle class="w-4 h-4" /> Create Deck
+                        </Link>
+
+                        <Link
+                            :href="route('study.session', { due_only: dashboard.due_entries_count > 0 ? 1 : 0 })"
+                            class="px-4 py-2.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 hover:opacity-90 transition shadow-sm"
+                            style="background: var(--accent-primary); color: var(--accent-text);"
+                        >
+                            <Play class="w-4 h-4" />
+                            {{ dashboard.due_entries_count > 0
+                                ? `Review Due (${dashboard.due_entries_count})`
+                                : 'Start Study Session' }}
+                        </Link>
+                    </div>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-2">
-                    <Link
-                        :href="route('editor.create')"
-                        class="px-3.5 py-2 border rounded text-xs font-semibold flex items-center gap-1.5"
-                        style="border-color: var(--border-color); background: var(--bg-surface);"
-                    >
-                        <PlusCircle class="w-3.5 h-3.5" /> New Deck
-                    </Link>
+                <!-- Daily Goal Progress Strip -->
+                <div class="mt-5 pt-4 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-3" style="border-color: var(--border-color);">
+                    <div class="flex items-center gap-2 text-xs">
+                        <CheckCircle2 v-if="dailyGoalPercent >= 100" class="w-4 h-4 text-emerald-500 shrink-0" />
+                        <Clock v-else class="w-4 h-4 opacity-70 shrink-0" />
+                        <span>
+                            Today's Review Goal:
+                            <strong>{{ dashboard.streak.entries_reviewed_today }} / {{ dashboard.streak.daily_goal }}</strong> entries
+                            ({{ dailyGoalPercent }}%)
+                        </span>
+                    </div>
 
-                    <Link
-                        :href="route('study.session', { due_only: dashboard.due_entries_count > 0 ? 1 : 0 })"
-                        class="px-4 py-2 rounded text-xs font-semibold flex items-center gap-1.5"
-                        style="background: var(--accent-primary); color: var(--accent-text);"
-                    >
-                        <Play class="w-3.5 h-3.5" />
-                        {{ dashboard.due_entries_count > 0
-                            ? `Review Due (${dashboard.due_entries_count})`
-                            : 'Start Study Session' }}
-                    </Link>
+                    <div class="w-full sm:w-64 h-2 rounded-full overflow-hidden" style="background: var(--bg-subtle, rgba(148,163,184,0.2));">
+                        <div
+                            class="h-full rounded-full transition-all duration-500"
+                            :style="{
+                                width: `${dailyGoalPercent}%`,
+                                background: dailyGoalPercent >= 100 ? '#10b981' : 'var(--accent-primary)',
+                            }"
+                        />
+                    </div>
                 </div>
-            </div>
+            </header>
 
             <!-- Unverified Tier 1 Notice -->
             <div
@@ -101,52 +188,162 @@ const filteredRecentDecks = computed(() => {
                 </Link>
             </div>
 
-            <!-- KPI Strip -->
-            <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div class="p-4 border rounded-lg space-y-1.5" style="background: var(--bg-surface); border-color: var(--border-color);">
+            <!-- 5-Card Executive KPI Strip -->
+            <section class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+                <div class="p-4 border rounded-lg space-y-1" style="background: var(--bg-surface); border-color: var(--border-color);">
                     <div class="flex items-center justify-between text-xs opacity-75">
                         <span>Current Streak</span>
                         <Flame class="w-4 h-4 text-orange-500" />
                     </div>
-                    <div class="text-2xl font-extrabold">{{ dashboard.streak.current_streak }} Days</div>
-                    <div class="text-[11px] flex items-center gap-1" :class="dashboard.streak.studied_today ? 'text-emerald-500' : 'opacity-70'">
-                        <CheckCircle2 v-if="dashboard.streak.studied_today" class="w-3.5 h-3.5" />
-                        <Clock v-else class="w-3.5 h-3.5" />
-                        <span>{{ dashboard.streak.studied_today ? 'Studied today' : 'Pending today' }}</span>
+                    <div class="text-2xl font-extrabold">{{ dashboard.streak.current_streak }}d</div>
+                    <div class="text-[11px] opacity-70">
+                        Best: {{ dashboard.streak.longest_streak }} days
                     </div>
                 </div>
 
-                <div class="p-4 border rounded-lg space-y-1.5" style="background: var(--bg-surface); border-color: var(--border-color);">
+                <div class="p-4 border rounded-lg space-y-1" style="background: var(--bg-surface); border-color: var(--border-color);">
                     <div class="flex items-center justify-between text-xs opacity-75">
-                        <span>Longest Streak</span>
-                        <Trophy class="w-4 h-4 text-amber-500" />
-                    </div>
-                    <div class="text-2xl font-extrabold">{{ dashboard.streak.longest_streak }} Days</div>
-                    <div class="text-[11px] opacity-70">Personal consistency record</div>
-                </div>
-
-                <div class="p-4 border rounded-lg space-y-1.5" style="background: var(--bg-surface); border-color: var(--border-color);">
-                    <div class="flex items-center justify-between text-xs opacity-75">
-                        <span>Due Flashcards</span>
+                        <span>Due Queue</span>
                         <Layers class="w-4 h-4 text-sky-500" />
                     </div>
                     <div class="text-2xl font-extrabold">{{ dashboard.due_entries_count }}</div>
                     <div class="text-[11px]">
                         <Link :href="route('study.session', { due_only: 1 })" class="underline opacity-80 hover:opacity-100">
-                            Launch SM-2 queue &rarr;
+                            Review now &rarr;
                         </Link>
                     </div>
                 </div>
 
-                <div class="p-4 border rounded-lg space-y-1.5" style="background: var(--bg-surface); border-color: var(--border-color);">
+                <div class="p-4 border rounded-lg space-y-1" style="background: var(--bg-surface); border-color: var(--border-color);">
                     <div class="flex items-center justify-between text-xs opacity-75">
-                        <span>Reviewed Today</span>
-                        <BarChart3 class="w-4 h-4 text-emerald-500" />
+                        <span>Library Mastery</span>
+                        <Award class="w-4 h-4 text-emerald-500" />
                     </div>
-                    <div class="text-2xl font-extrabold">{{ dashboard.streak.entries_reviewed_today }}</div>
+                    <div class="text-2xl font-extrabold">{{ masteryPercent }}%</div>
+                    <div class="text-[11px] opacity-70">
+                        {{ dashboard.summary.mastery.mastered }} / {{ dashboard.summary.total_entries }} mastered
+                    </div>
+                </div>
+
+                <div class="p-4 border rounded-lg space-y-1" style="background: var(--bg-surface); border-color: var(--border-color);">
+                    <div class="flex items-center justify-between text-xs opacity-75">
+                        <span>Quiz Accuracy</span>
+                        <Target class="w-4 h-4 text-violet-500" />
+                    </div>
+                    <div class="text-2xl font-extrabold">{{ dashboard.summary.quiz_accuracy_percent }}%</div>
+                    <div class="text-[11px] opacity-70">
+                        {{ dashboard.summary.total_quiz_correct }}/{{ dashboard.summary.total_quiz_answered }} correct
+                    </div>
+                </div>
+
+                <div class="col-span-2 lg:col-span-1 p-4 border rounded-lg space-y-1" style="background: var(--bg-surface); border-color: var(--border-color);">
+                    <div class="flex items-center justify-between text-xs opacity-75">
+                        <span>Total Focus</span>
+                        <Trophy class="w-4 h-4 text-amber-500" />
+                    </div>
+                    <div class="text-2xl font-extrabold">{{ formattedFocusTime }}</div>
                     <div class="text-[11px]">
                         <Link :href="route('statistics.index')" class="underline opacity-80 hover:opacity-100">
-                            View 365-day heatmap &rarr;
+                            Full analytics &rarr;
+                        </Link>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Visual Telemetry Row: 14-Day Activity Chart + Library Mastery Snapshot -->
+            <section class="grid lg:grid-cols-3 gap-4">
+                <!-- 14-Day Velocity Chart (2 columns) -->
+                <div class="lg:col-span-2 p-5 border rounded-lg space-y-3" style="background: var(--bg-surface); border-color: var(--border-color);">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <TrendingUp class="w-4 h-4 opacity-75" />
+                            <h2 class="text-sm font-bold">14-Day Review Velocity</h2>
+                        </div>
+                        <Link :href="route('statistics.index')" class="text-xs font-semibold underline flex items-center gap-1">
+                            365-Day Analytics <BarChart3 class="w-3.5 h-3.5" />
+                        </Link>
+                    </div>
+
+                    <ActivityDotChart
+                        :heatmap="dashboard.recent_logs"
+                        :days="chartDays"
+                        @update:days="chartDays = $event"
+                    />
+                </div>
+
+                <!-- Library Mastery Snapshot & Quick Shortcuts (1 column) -->
+                <div class="p-5 border rounded-lg flex flex-col justify-between gap-4" style="background: var(--bg-surface); border-color: var(--border-color);">
+                    <div class="space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h2 class="text-sm font-bold flex items-center gap-2">
+                                <Award class="w-4 h-4 opacity-75" /> Library Mastery
+                            </h2>
+                            <span class="text-xs font-extrabold text-emerald-500">{{ masteryPercent }}%</span>
+                        </div>
+
+                        <!-- Stacked Progress Bar -->
+                        <div class="w-full h-3 rounded-full overflow-hidden flex" style="background: var(--bg-subtle, rgba(148,163,184,0.2));">
+                            <div
+                                class="bg-emerald-500 h-full transition-all"
+                                :style="{ width: `${pct(dashboard.summary.mastery.mastered, dashboard.summary.total_entries)}%` }"
+                                :title="`Mastered: ${dashboard.summary.mastery.mastered}`"
+                            />
+                            <div
+                                class="bg-sky-500 h-full transition-all"
+                                :style="{ width: `${pct(dashboard.summary.mastery.learning, dashboard.summary.total_entries)}%` }"
+                                :title="`Learning: ${dashboard.summary.mastery.learning}`"
+                            />
+                            <div
+                                class="bg-amber-500 h-full transition-all"
+                                :style="{ width: `${pct(dashboard.summary.mastery.lapsed, dashboard.summary.total_entries)}%` }"
+                                :title="`Lapsed: ${dashboard.summary.mastery.lapsed}`"
+                            />
+                        </div>
+
+                        <!-- 4-State Breakdown -->
+                        <div class="grid grid-cols-2 gap-2 pt-1 text-xs">
+                            <div class="p-2 rounded border flex items-center justify-between" style="border-color: var(--border-color);">
+                                <span class="flex items-center gap-1.5 opacity-80">
+                                    <span class="w-2 h-2 rounded-full bg-emerald-500" /> Mastered
+                                </span>
+                                <strong>{{ dashboard.summary.mastery.mastered }}</strong>
+                            </div>
+                            <div class="p-2 rounded border flex items-center justify-between" style="border-color: var(--border-color);">
+                                <span class="flex items-center gap-1.5 opacity-80">
+                                    <span class="w-2 h-2 rounded-full bg-sky-500" /> Learning
+                                </span>
+                                <strong>{{ dashboard.summary.mastery.learning }}</strong>
+                            </div>
+                            <div class="p-2 rounded border flex items-center justify-between" style="border-color: var(--border-color);">
+                                <span class="flex items-center gap-1.5 opacity-80">
+                                    <span class="w-2 h-2 rounded-full bg-amber-500" /> Lapsed
+                                </span>
+                                <strong>{{ dashboard.summary.mastery.lapsed }}</strong>
+                            </div>
+                            <div class="p-2 rounded border flex items-center justify-between" style="border-color: var(--border-color);">
+                                <span class="flex items-center gap-1.5 opacity-80">
+                                    <span class="w-2 h-2 rounded-full bg-zinc-400" /> New
+                                </span>
+                                <strong>{{ dashboard.summary.mastery.new }}</strong>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Quick Jump Links -->
+                    <div class="pt-3 border-t grid grid-cols-2 gap-2 text-xs" style="border-color: var(--border-color);">
+                        <Link
+                            :href="route('decks.index')"
+                            class="px-3 py-2 border rounded font-semibold flex items-center justify-center gap-1.5 hover:opacity-80"
+                            style="border-color: var(--border-color);"
+                        >
+                            <FolderKanban class="w-3.5 h-3.5" /> My Library
+                        </Link>
+                        <Link
+                            :href="route('explore.index')"
+                            class="px-3 py-2 border rounded font-semibold flex items-center justify-center gap-1.5 hover:opacity-80"
+                            style="border-color: var(--border-color);"
+                        >
+                            <Compass class="w-3.5 h-3.5" /> Explore
                         </Link>
                     </div>
                 </div>
