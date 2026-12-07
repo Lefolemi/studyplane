@@ -114,6 +114,18 @@ Route::middleware('auth')->group(function () {
             return Inertia::render('Admin/Index');
         })->name('admin.index');
     });
+
+    // Email Verification Notice (Laravel Breeze)
+    Route::post('/profile/email-change', [ProfileController::class, 'requestEmailChange'])
+        ->middleware('auth')
+        ->name('profile.email.request');
+
+    Route::get('/confirm-email-change/{token}', [ProfileController::class, 'confirmEmailChange'])
+        ->name('profile.email.confirm');
+
+    Route::post('/profile/username', [ProfileController::class, 'updateUsername'])
+        ->middleware('auth')
+        ->name('profile.username.update');
 });
 
 require __DIR__.'/auth.php';
