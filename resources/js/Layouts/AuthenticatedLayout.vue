@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     LayoutDashboard, Compass, Layers, FileEdit,
-    BarChart3, Settings, Bell,
+    BarChart3, Settings, Bell, Radio, KeyRound,
     Sun, Moon, BookOpen, Menu, X, Search, ShieldAlert, LogOut
 } from 'lucide-vue-next';
 import { useTheme } from '@/Composables/useTheme';
@@ -22,6 +22,8 @@ const primaryNav = [
     { name: 'Explore', href: '/explore', icon: Compass },
     { name: 'Decks', href: '/decks', icon: Layers },
     { name: 'Editor', href: '/editor', icon: FileEdit },
+    { name: 'Host Room', href: '/host', icon: Radio },
+    { name: 'Join Code', href: '/join', icon: KeyRound },
     { name: 'Statistics', href: '/statistics', icon: BarChart3 },
     { name: 'Settings', href: '/settings', icon: Settings },
 ];
@@ -36,13 +38,13 @@ const submitSearch = () => {
         <!-- Mobile Drawer Backdrop -->
         <div v-if="mobileOpen" @click="mobileOpen = false" class="fixed inset-0 bg-black/40 z-30 lg:hidden" />
 
-        <!-- 7-Item Sidebar -->
+        <!-- Sidebar -->
         <aside
             :class="mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'"
             class="fixed lg:sticky top-0 left-0 z-40 h-screen w-60 flex flex-col justify-between border-r transition-transform"
             style="background: var(--bg-surface); border-color: var(--border-color);"
         >
-            <div>
+            <div class="overflow-y-auto">
                 <div class="h-14 px-4 flex items-center justify-between border-b" style="border-color: var(--border-color);">
                     <Link href="/dashboard" class="font-bold text-lg tracking-tight">StudyPlane</Link>
                     <button @click="mobileOpen = false" class="lg:hidden p-2 min-w-[44px] min-h-[44px] flex items-center justify-center">
@@ -74,7 +76,7 @@ const submitSearch = () => {
                 </nav>
             </div>
 
-            <!-- 7th Item Anchored at Bottom: Profile + Logout -->
+            <!-- Bottom Anchored Item: Profile + Logout -->
             <div class="p-3 border-t space-y-1" style="border-color: var(--border-color);">
                 <Link
                     href="/profile"
@@ -185,7 +187,7 @@ const submitSearch = () => {
 
             <!-- Global Footer -->
             <footer class="px-4 py-3 border-t text-xs flex flex-wrap gap-4 justify-between opacity-75" style="border-color: var(--border-color);">
-                <span>StudyPlane v1.0</span>
+                <span>StudyPlane v1.1</span>
                 <div class="flex gap-4">
                     <Link href="/terms" class="hover:underline">Terms &amp; Conditions</Link>
                     <Link href="/privacy" class="hover:underline">Privacy Policy</Link>

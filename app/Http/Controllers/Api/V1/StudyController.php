@@ -406,6 +406,10 @@ class StudyController extends Controller
             ]);
         }
 
+        // Respect teacher/host answer-reveal toggle for hosted private sessions
+        $session->loadMissing('hostedSession');
+        $revealAnswers = ! $session->hostedSession || (bool) $session->hostedSession->show_answers_after;
+
         $validated = $request->validate([
             'answers' => ['required', 'array', 'min:1'],
             'answers.*.deck_entry_id' => ['required', 'integer'],
@@ -435,7 +439,7 @@ class StudyController extends Controller
         $scorePoints = 0;
 
         DB::transaction(function () use (
-            $user, $session, $sessionEntryIds, $entries, $submittedMap, $flaggedSet, $validated,
+            $user, $session, $sessionEntryIds, $entries, $submittedMap, $flaggedSet, $validated, $revealAnswers,
             &$results, &$missedEntryIds, &$correctCount, &$wrongCount, &$currentRun, &$maxStreak, &$scorePoints
         ) {
             foreach ($sessionEntryIds as $entryId) {
@@ -496,9 +500,9 @@ class StudyController extends Controller
                     'entry_type' => $entry->entry_type,
                     'prompt' => $entry->prompt,
                     'user_answer' => $this->formatAnswerDisplay($entry, $rawAnswer),
-                    'correct_answer' => $this->formatAnswerDisplay($entry, $entry->correct_answer),
+                    'correct_answer' => $revealAnswers ? $this->formatAnswerDisplay($entry, $entry->correct_answer) : null,
                     'is_correct' => $isCorrect,
-                    'explanation' => $entry->explanation,
+                    'explanation' => $revealAnswers ? $entry->explanation : null,
                     'was_flagged' => $wasFlagged,
                 ];
             }
@@ -539,6 +543,7 @@ class StudyController extends Controller
 
         return response()->json([
             'message' => 'Quiz graded.',
+            'answers_revealed' => $revealAnswers,
             'score' => [
                 'correct' => $correctCount,
                 'wrong' => $wrongCount,

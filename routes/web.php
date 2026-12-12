@@ -98,6 +98,15 @@ Route::middleware('auth')->group(function () {
         ]);
     })->name('study.session');
 
+    // Hosted Private & Live Sessions (Teacher Dashboard & Student Join)
+    Route::get('/host', fn () => Inertia::render('Host/Index'))->name('host.index');
+    Route::get('/host/{hostedSession}', fn (int $hostedSession) => Inertia::render('Host/Show', [
+        'hostedSessionId' => $hostedSession,
+    ]))->whereNumber('hostedSession')->name('host.show');
+    Route::get('/join/{code?}', fn (?string $code = null) => Inertia::render('Study/Join', [
+        'initialCode' => $code ? strtoupper($code) : '',
+    ]))->name('study.join');
+
     // Community Marketplace (Explore)
     Route::get('/explore', function (\Illuminate\Http\Request $request) {
         return Inertia::render('Explore/Index', [
@@ -136,7 +145,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/profile/username', [ProfileController::class, 'updateUsername'])
         ->middleware('auth')
         ->name('profile.username.update');
-    
+
     // Avatar Upload & Removal
     Route::post('/profile/avatar', [\App\Http\Controllers\ProfileController::class, 'updateAvatar'])->name('profile.avatar.update');
     Route::delete('/profile/avatar', [\App\Http\Controllers\ProfileController::class, 'destroyAvatar'])->name('profile.avatar.destroy');

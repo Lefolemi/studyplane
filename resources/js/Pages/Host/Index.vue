@@ -1,0 +1,387 @@
+<script setup>
+import { ref, onMounted } from 'vue';
+import { Head, Link, router } from '@inertiajs/vue3';
+import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import PopupPanel from '@/Components/PopupPanel.vue';
+import PaginationBar from '@/Components/PaginationBar.vue';
+import {
+    Radio, Plus, Copy, Check, ExternalLink, Users, CheckCircle2,
+    Clock, Eye, EyeOff, Lock, Play, Square, Sparkles
+} from 'lucide-vue-next';
+
+const sessions = ref([]);
+const pagination = ref({ current_page: 1, last_page: 1, total: 0 });
+const loading = ref(true);
+
+// Create Modal State
+const showCreateModal = ref(false);
+const availableDecks = ref([]);
+const loadingDecks = ref(false);
+const creating = ref(false);
+const formErrors = ref({});
+const copiedCode = ref(null);
+
+const form = ref({
+    title: '',
+    deck_ids: [],
+    pacing: 'self_paced',
+    show_answers_after: false,
+    max_attempts_per_user: 1,
+    expires_at: '',
+});
+
+const fetchHostedSessions = async (page = 1) => {
+    loading.value = true;
+    try {
+        const { data } = await window.axios.get('/api/v1/hosted-sessions', { params: { page } });
+        sessions.value = data.data || [];
+        pagination.value = {
+            current_page: data.current_page || 1,
+            last_page: data.last_page || 1,
+            total: data.total || 0,
+        };
+    } catch (e) {
+        console.error('Failed to load hosted sessions', e);
+    } finally {
+        loading.value = false;
+    }
+};
+
+const openCreateModal = async () => {
+    formErrors.value = {};
+    form.value = {
+        title: '',
+        deck_ids: [],
+        pacing: 'self_paced',
+        show_answers_after: false,
+        max_attempts_per_user: 1,
+        expires_at: '',
+    };
+    showCreateModal.value = true;
+
+    if (availableDecks.value.length === 0) {
+        loadingDecks.value = true;
+        try {
+            const { data } = await window.axios.get('/api/v1/decks', { params: { per_page: 100 } });
+            const list = Array.isArray(data) ? data : (data.data || []);
+            // Exclude drafts (must be private or public with >= 1 entry)
+            availableDecks.value = list.filter(d => d.visibility !== 'draft' && (d.entries_count ?? 1) > 0);
+        } catch (e) {
+            console.error('Failed to load decks', e);
+        } finally {
+            loadingDecks.value = false;
+        }
+    }
+};
+
+const selectedMode = () => {
+    if (form.value.deck_ids.length === 0) return null;
+    const first = availableDecks.value.find(d => d.id === form.value.deck_ids[0]);
+    return first?.mode || null;
+};
+
+const toggleDeckSelection = (deck) => {
+    const idx = form.value.deck_ids.indexOf(deck.id);
+    if (idx > -1) {
+        form.value.deck_ids.splice(idx, 1);
+    } else {
+        const currentMode = selectedMode();
+        if (currentMode && deck.mode !== currentMode) return;
+        form.value.deck_ids.push(deck.id);
+        if (!form.value.title && form.value.deck_ids.length === 1) {
+            form.value.title = `${deck.title} — Class Session`;
+        }
+    }
+};
+
+const submitCreate = async () => {
+    creating.value = true;
+    formErrors.value = {};
+    try {
+        const payload = {
+            ...form.value,
+            expires_at: form.value.expires_at || null,
+        };
+        const { data } = await window.axios.post('/api/v1/hosted-sessions', payload);
+        showCreateModal.value = false;
+        router.visit(route('host.show', data.hosted_session.id));
+    } catch (e) {
+        if (e.response?.status === 422) {
+            formErrors.value = e.response.data.errors || {};
+        }
+    } finally {
+        creating.value = false;
+    }
+};
+
+const copyJoinInfo = async (code) => {
+    const joinUrl = `${window.location.origin}/join/${code}`;
+    await navigator.clipboard.writeText(joinUrl);
+    copiedCode.value = code;
+    setTimeout(() => { copiedCode.value = null; }, 2000);
+};
+
+const statusBadgeClass = (status) => {
+    if (status === 'active') return 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30';
+    if (status === 'lobby') return 'bg-amber-500/15 text-amber-500 border-amber-500/30';
+    return 'bg-slate-500/15 text-slate-400 border-slate-500/30';
+};
+
+onMounted(() => fetchHostedSessions());
+</script>
+
+<template>
+    <Head title="Hosted Sessions" />
+
+    <AuthenticatedLayout>
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+            <!-- Header -->
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div>
+                    <div class="flex items-center gap-2.5">
+                        <Radio class="w-6 h-6 text-[var(--accent-primary)]" />
+                        <h1 class="text-2xl font-bold text-[var(--text-primary)]">Hosted Sessions</h1>
+                    </div>
+                    <p class="text-sm text-[var(--text-secondary)] mt-1">
+                        Launch private quiz or flashcard rooms with a 6-character join code, live leaderboard, and CSV gradebook.
+                    </p>
+                </div>
+
+                <div class="flex items-center gap-3">
+                    <Link
+                        :href="route('study.join')"
+                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-sm font-medium text-[var(--text-primary)] hover:border-[var(--accent-primary)] transition"
+                    >
+                        <ExternalLink class="w-4 h-4" />
+                        Join with Code
+                    </Link>
+                    <button
+                        type="button"
+                        @click="openCreateModal"
+                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] text-white text-sm font-semibold shadow-sm hover:opacity-95 transition"
+                    >
+                        <Plus class="w-4 h-4" />
+                        Host New Session
+                    </button>
+                </div>
+            </div>
+
+            <!-- Loading Skeleton -->
+            <div v-if="loading" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div v-for="i in 4" :key="i" class="h-44 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] animate-pulse" />
+            </div>
+
+            <!-- Empty State -->
+            <div
+                v-else-if="sessions.length === 0"
+                class="rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)] p-12 text-center space-y-3"
+            >
+                <div class="w-12 h-12 rounded-2xl bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] flex items-center justify-center mx-auto">
+                    <Radio class="w-6 h-6" />
+                </div>
+                <h2 class="text-lg font-semibold text-[var(--text-primary)]">No hosted sessions yet</h2>
+                <p class="text-sm text-[var(--text-secondary)] max-w-md mx-auto">
+                    Host any private or public quiz or flashcard deck. Students join using a 6-character code without needing public marketplace access.
+                </p>
+                <div class="pt-2">
+                    <button
+                        type="button"
+                        @click="openCreateModal"
+                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] text-white text-sm font-semibold"
+                    >
+                        <Plus class="w-4 h-4" />
+                        Create Your First Room
+                    </button>
+                </div>
+            </div>
+
+            <!-- Sessions Grid -->
+            <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div
+                    v-for="item in sessions"
+                    :key="item.id"
+                    class="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 flex flex-col justify-between gap-4 hover:border-[var(--accent-primary)]/50 transition"
+                >
+                    <div class="space-y-3">
+                        <div class="flex items-start justify-between gap-3">
+                            <div>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span
+                                        class="px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide rounded-full border"
+                                        :class="statusBadgeClass(item.status)"
+                                    >
+                                        {{ item.status }}
+                                    </span>
+                                    <span class="px-2.5 py-0.5 text-xs font-medium rounded-full bg-[var(--bg-primary)] text-[var(--text-secondary)] border border-[var(--border-subtle)] capitalize">
+                                        {{ item.mode }} · {{ item.pacing === 'live' ? 'Live Lobby' : 'Self-Paced' }}
+                                    </span>
+                                </div>
+                                <h3 class="text-base font-bold text-[var(--text-primary)] mt-2 line-clamp-1">
+                                    {{ item.title }}
+                                </h3>
+                            </div>
+
+                            <!-- Join Code Pill -->
+                            <button
+                                type="button"
+                                @click="copyJoinInfo(item.join_code)"
+                                title="Copy invite link"
+                                class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] transition"
+                            >
+                                <span class="font-mono text-sm font-bold tracking-widest text-[var(--accent-primary)]">
+                                    {{ item.join_code }}
+                                </span>
+                                <Check v-if="copiedCode === item.join_code" class="w-3.5 h-3.5 text-emerald-500" />
+                                <Copy v-else class="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+                            </button>
+                        </div>
+
+                        <div class="flex items-center gap-4 text-xs text-[var(--text-secondary)]">
+                            <span class="inline-flex items-center gap-1.5">
+                                <Users class="w-3.5 h-3.5" />
+                                {{ item.participants_count ?? 0 }} joined
+                            </span>
+                            <span class="inline-flex items-center gap-1.5">
+                                <CheckCircle2 class="w-3.5 h-3.5 text-emerald-500" />
+                                {{ item.completed_count ?? 0 }} completed
+                            </span>
+                            <span class="inline-flex items-center gap-1.5">
+                                <Eye v-if="item.show_answers_after" class="w-3.5 h-3.5 text-emerald-500" />
+                                <EyeOff v-else class="w-3.5 h-3.5" />
+                                {{ item.show_answers_after ? 'Answers Shown' : 'Answers Hidden' }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between">
+                        <span class="text-xs text-[var(--text-secondary)]">
+                            Created {{ new Date(item.created_at).toLocaleDateString() }}
+                        </span>
+                        <Link
+                            :href="route('host.show', item.id)"
+                            class="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--accent-primary)] hover:underline"
+                        >
+                            Open Room & Leaderboard
+                            <ExternalLink class="w-3.5 h-3.5" />
+                        </Link>
+                    </div>
+                </div>
+            </div>
+
+            <PaginationBar
+                v-if="pagination.last_page > 1"
+                :current-page="pagination.current_page"
+                :last-page="pagination.last_page"
+                @page-change="fetchHostedSessions"
+            />
+        </div>
+
+        <!-- Create Hosted Session Modal -->
+        <PopupPanel :show="showCreateModal" title="Host a Private / Live Session" @close="showCreateModal = false">
+            <form @submit.prevent="submitCreate" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-1.5">
+                        Session Title
+                    </label>
+                    <input
+                        v-model="form.title"
+                        type="text"
+                        required
+                        placeholder="e.g., Week 4 Biology Quiz — Section B"
+                        class="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                    />
+                    <p v-if="formErrors.title" class="text-xs text-red-500 mt-1">{{ formErrors.title[0] }}</p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-1.5">
+                        Select Deck(s) (Same Mode)
+                    </label>
+                    <div v-if="loadingDecks" class="text-xs text-[var(--text-secondary)] py-3">Loading your decks...</div>
+                    <div v-else-if="availableDecks.length === 0" class="text-xs text-amber-500 py-2">
+                        You have no active private or public decks yet. Save a deck as Private or Public in the Editor first.
+                    </div>
+                    <div v-else class="max-h-44 overflow-y-auto space-y-1.5 pr-1">
+                        <button
+                            v-for="deck in availableDecks"
+                            :key="deck.id"
+                            type="button"
+                            :disabled="selectedMode() && deck.mode !== selectedMode() && !form.deck_ids.includes(deck.id)"
+                            @click="toggleDeckSelection(deck)"
+                            class="w-full flex items-center justify-between px-3 py-2 rounded-xl border text-left text-sm transition disabled:opacity-40"
+                            :class="form.deck_ids.includes(deck.id)
+                                ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/10 text-[var(--text-primary)]'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-primary)] text-[var(--text-secondary)]'"
+                        >
+                            <span class="font-medium truncate pr-2">{{ deck.title }}</span>
+                            <span class="shrink-0 text-xs uppercase font-semibold px-2 py-0.5 rounded bg-[var(--bg-surface)]">
+                                {{ deck.mode }} · {{ deck.entries_count }}
+                            </span>
+                        </button>
+                    </div>
+                    <p v-if="formErrors.deck_ids" class="text-xs text-red-500 mt-1">{{ formErrors.deck_ids[0] }}</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-1.5">
+                            Room Pacing
+                        </label>
+                        <select
+                            v-model="form.pacing"
+                            class="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                        >
+                            <option value="self_paced">Self-Paced (Join & Start Immediately)</option>
+                            <option value="live">Live Lobby (Wait for Host Start)</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-1.5">
+                            Max Attempts / Student
+                        </label>
+                        <input
+                            v-model.number="form.max_attempts_per_user"
+                            type="number"
+                            min="1"
+                            max="10"
+                            class="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                        />
+                    </div>
+                </div>
+
+                <label class="flex items-center justify-between p-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] cursor-pointer">
+                    <div>
+                        <div class="text-sm font-medium text-[var(--text-primary)]">Reveal Answer Key After Submission</div>
+                        <div class="text-xs text-[var(--text-secondary)]">
+                            Keep off during live exams so early finishers cannot share answers.
+                        </div>
+                    </div>
+                    <input
+                        v-model="form.show_answers_after"
+                        type="checkbox"
+                        class="rounded border-[var(--border-subtle)] text-[var(--accent-primary)] focus:ring-[var(--accent-primary)]"
+                    />
+                </label>
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button
+                        type="button"
+                        @click="showCreateModal = false"
+                        class="px-4 py-2 rounded-xl border border-[var(--border-subtle)] text-sm font-medium text-[var(--text-secondary)]"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        :disabled="creating || form.deck_ids.length === 0"
+                        class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--accent-primary)] text-white text-sm font-semibold disabled:opacity-50"
+                    >
+                        <Sparkles class="w-4 h-4" />
+                        {{ creating ? 'Creating...' : 'Generate Join Code' }}
+                    </button>
+                </div>
+            </form>
+        </PopupPanel>
+    </AuthenticatedLayout>
+</template>

@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AdminController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\ExploreController;
+use App\Http\Controllers\Api\V1\HostedSessionController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\StatsController;
 use App\Http\Controllers\Api\V1\StudyController;
@@ -65,6 +66,15 @@ Route::prefix('v1')->group(function () {
         Route::post('/study/sessions', [StudyController::class, 'start']);
         Route::post('/study/sessions/{session}/rate', [StudyController::class, 'rateFlashcard']);
         Route::post('/study/sessions/{session}/submit-quiz', [StudyController::class, 'submitQuiz']);
+
+        // Hosted Private & Live Sessions (Teacher Lobby, Leaderboard, CSV & Student Join)
+        Route::get('/hosted-sessions', [HostedSessionController::class, 'index']);
+        Route::post('/hosted-sessions', [HostedSessionController::class, 'store']);
+        Route::post('/hosted-sessions/join', [HostedSessionController::class, 'join']);
+        Route::get('/hosted-sessions/{hostedSession}', [HostedSessionController::class, 'show'])->whereNumber('hostedSession');
+        Route::patch('/hosted-sessions/{hostedSession}', [HostedSessionController::class, 'update'])->whereNumber('hostedSession');
+        Route::get('/hosted-sessions/{hostedSession}/lobby-status', [HostedSessionController::class, 'lobbyStatus'])->whereNumber('hostedSession');
+        Route::get('/hosted-sessions/{hostedSession}/export', [HostedSessionController::class, 'exportCsv'])->whereNumber('hostedSession');
 
         // Community Discovery & Moderation (Tier 1+ / Owner)
         Route::get('/explore/recommended', [ExploreController::class, 'recommended']);
