@@ -1,12 +1,9 @@
 <script setup>
-import DangerButton from '@/Components/DangerButton.vue';
-import InputError from '@/Components/InputError.vue';
-import InputLabel from '@/Components/InputLabel.vue';
-import Modal from '@/Components/Modal.vue';
-import SecondaryButton from '@/Components/SecondaryButton.vue';
-import TextInput from '@/Components/TextInput.vue';
-import { useForm } from '@inertiajs/vue3';
 import { nextTick, ref } from 'vue';
+import { useForm } from '@inertiajs/vue3';
+import { Trash2, AlertTriangle } from 'lucide-vue-next';
+import PopupPanel from '@/Components/PopupPanel.vue';
+import InputError from '@/Components/InputError.vue';
 
 const confirmingUserDeletion = ref(false);
 const passwordInput = ref(null);
@@ -17,92 +14,89 @@ const form = useForm({
 
 const confirmUserDeletion = () => {
     confirmingUserDeletion.value = true;
-
-    nextTick(() => passwordInput.value.focus());
+    nextTick(() => passwordInput.value?.focus());
 };
 
 const deleteUser = () => {
     form.delete(route('profile.destroy'), {
         preserveScroll: true,
         onSuccess: () => closeModal(),
-        onError: () => passwordInput.value.focus(),
+        onError: () => passwordInput.value?.focus(),
         onFinish: () => form.reset(),
     });
 };
 
 const closeModal = () => {
     confirmingUserDeletion.value = false;
-
     form.clearErrors();
     form.reset();
 };
 </script>
 
 <template>
-    <section class="space-y-6">
+    <section class="space-y-4">
         <header>
-            <h2 class="text-lg font-medium text-gray-900">
-                Delete Account
+            <h2 class="text-base font-bold text-red-500 flex items-center gap-2">
+                <AlertTriangle class="w-4 h-4" /> Delete Account
             </h2>
-
-            <p class="mt-1 text-sm text-gray-600">
-                Once your account is deleted, all of its resources and data will
-                be permanently deleted. Before deleting your account, please
-                download any data or information that you wish to retain.
+            <p class="text-xs opacity-75 mt-1">
+                Permanently delete your StudyPlane account, private decks, study logs, and session history. This action cannot be undone.
             </p>
         </header>
 
-        <DangerButton @click="confirmUserDeletion">Delete Account</DangerButton>
+        <button
+            type="button"
+            @click="confirmUserDeletion"
+            class="px-4 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-red-500 transition"
+        >
+            <Trash2 class="w-3.5 h-3.5" /> Delete Account
+        </button>
 
-        <Modal :show="confirmingUserDeletion" @close="closeModal">
-            <div class="p-6">
-                <h2
-                    class="text-lg font-medium text-gray-900"
-                >
-                    Are you sure you want to delete your account?
-                </h2>
-
-                <p class="mt-1 text-sm text-gray-600">
-                    Once your account is deleted, all of its resources and data
-                    will be permanently deleted. Please enter your password to
-                    confirm you would like to permanently delete your account.
+        <PopupPanel
+            :show="confirmingUserDeletion"
+            title="Permanently Delete Your Account?"
+            @close="closeModal"
+        >
+            <form @submit.prevent="deleteUser" class="space-y-4 text-xs">
+                <p class="opacity-85 leading-relaxed">
+                    Once your account is deleted, all decks, progress records, and hosted session data will be permanently erased. Enter your current password to confirm.
                 </p>
 
-                <div class="mt-6">
-                    <InputLabel
-                        for="password"
-                        value="Password"
-                        class="sr-only"
-                    />
-
-                    <TextInput
-                        id="password"
+                <div>
+                    <label for="delete_account_password" class="block font-semibold mb-1">
+                        Current Password
+                    </label>
+                    <input
+                        id="delete_account_password"
                         ref="passwordInput"
                         v-model="form.password"
                         type="password"
-                        class="mt-1 block w-3/4"
-                        placeholder="Password"
-                        @keyup.enter="deleteUser"
+                        required
+                        placeholder="Enter your password"
+                        class="w-full px-3 py-2 text-sm border rounded-xl"
+                        style="background: var(--bg-primary); border-color: var(--border-color); color: var(--text-primary);"
                     />
-
-                    <InputError :message="form.errors.password" class="mt-2" />
+                    <InputError :message="form.errors.password" class="mt-1.5" />
                 </div>
 
-                <div class="mt-6 flex justify-end">
-                    <SecondaryButton @click="closeModal">
-                        Cancel
-                    </SecondaryButton>
-
-                    <DangerButton
-                        class="ms-3"
-                        :class="{ 'opacity-25': form.processing }"
-                        :disabled="form.processing"
-                        @click="deleteUser"
+                <div class="flex justify-end gap-2 pt-2">
+                    <button
+                        type="button"
+                        @click="closeModal"
+                        class="px-4 py-2 border rounded-xl font-semibold"
+                        style="border-color: var(--border-color);"
                     >
-                        Delete Account
-                    </DangerButton>
+                        Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        :disabled="form.processing || !form.password"
+                        class="px-4 py-2 rounded-xl bg-red-600 text-white font-semibold disabled:opacity-50"
+                    >
+                        {{ form.processing ? 'Deleting...' : 'Confirm Permanent Deletion' }}
+                    </button>
                 </div>
-            </div>
-        </Modal>
+            </form>
+        </PopupPanel>
     </section>
 </template>

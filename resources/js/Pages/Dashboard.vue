@@ -4,7 +4,7 @@ import { Link, usePage } from '@inertiajs/vue3';
 import {
     Flame, Trophy, Layers, Play, PlusCircle, Compass,
     BarChart3, CheckCircle2, Clock, Sparkles, ArrowRight,
-    Search, X, Target, TrendingUp, Award, FolderKanban, Upload
+    Search, X, Target, TrendingUp, Award, FolderKanban
 } from 'lucide-vue-next';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import PopupPanel from '@/Components/PopupPanel.vue';
@@ -18,12 +18,12 @@ const props = defineProps({
 });
 
 const page = usePage();
-const user = page.props.auth.user;
+const user = computed(() => page.props.auth.user);
 
 const dashboard = computed(() => ({
     streak: {
-        current_streak: props.dashboardData?.streak?.current_streak ?? user.current_streak ?? 0,
-        longest_streak: props.dashboardData?.streak?.longest_streak ?? user.longest_streak ?? 0,
+        current_streak: props.dashboardData?.streak?.current_streak ?? user.value?.current_streak ?? 0,
+        longest_streak: props.dashboardData?.streak?.longest_streak ?? user.value?.longest_streak ?? 0,
         studied_today: props.dashboardData?.streak?.studied_today ?? false,
         entries_reviewed_today: props.dashboardData?.streak?.entries_reviewed_today ?? 0,
         daily_goal: props.dashboardData?.streak?.daily_goal ?? 20,
@@ -115,7 +115,7 @@ const filteredRecentDecks = computed(() => {
                         </div>
 
                         <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
-                            Welcome back, {{ user.name }}
+                            Welcome back, {{ user?.name }}
                         </h1>
 
                         <p class="text-xs sm:text-sm opacity-80">
@@ -176,7 +176,7 @@ const filteredRecentDecks = computed(() => {
 
             <!-- Unverified Tier 1 Notice -->
             <div
-                v-if="!user.email_verified_at"
+                v-if="user && !user.email_verified_at && !user.is_verified"
                 class="p-4 border rounded-lg flex flex-wrap items-center justify-between gap-3 text-xs"
                 style="background: var(--bg-surface); border-color: var(--accent-primary);"
             >
