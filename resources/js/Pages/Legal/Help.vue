@@ -1,14 +1,28 @@
 <script setup>
-import { Link } from '@inertiajs/vue3';
+import { router, usePage } from '@inertiajs/vue3';
 import { ArrowLeft } from 'lucide-vue-next';
+
+const page = usePage();
+
+const goBack = () => {
+    if (window.history.length > 1) {
+        window.history.back();
+        return;
+    }
+    router.visit(page.props.auth?.user ? '/dashboard' : '/');
+};
 </script>
 
 <template>
     <div class="min-h-screen py-12 px-4" style="background: var(--bg-primary); color: var(--text-primary);">
         <div class="max-w-3xl mx-auto p-8 border rounded-lg space-y-5" style="background: var(--bg-surface); border-color: var(--border-color);">
-            <Link href="/" class="text-xs font-semibold inline-flex items-center gap-1.5 opacity-75 hover:opacity-100">
-                <ArrowLeft class="w-4 h-4" /> Back to StudyPlane
-            </Link>
+            <button
+                type="button"
+                @click="goBack"
+                class="text-xs font-semibold inline-flex items-center gap-1.5 opacity-75 hover:opacity-100"
+            >
+                <ArrowLeft class="w-4 h-4" /> Back
+            </button>
 
             <h1 class="text-2xl font-bold">StudyPlane User Guide &amp; Help</h1>
 
