@@ -13,6 +13,20 @@ class DeckController extends Controller
     {
         $user = $request->user();
 
+        if ($request->boolean('picker')) {
+            $decks = Deck::where('user_id', $user->id)
+                ->where('visibility', '!=', 'draft')
+                ->where('entries_count', '>', 0)
+                ->with('folder:id,name')
+                ->orderByDesc('is_pinned')
+                ->orderByDesc('updated_at')
+                ->get(['id', 'folder_id', 'title', 'category', 'tags', 'mode', 'visibility', 'entries_count', 'updated_at']);
+
+            return response()->json([
+                'decks' => $decks,
+            ]);
+        }
+
         $query = Deck::where('user_id', $user->id)
             ->with(['folder:id,name,color'])
             ->orderByDesc('is_pinned')

@@ -4,13 +4,14 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import PopupPanel from '@/Components/PopupPanel.vue';
 import PaginationBar from '@/Components/PaginationBar.vue';
+import SearchableSelectList from '@/Components/SearchableSelectList.vue';
 import {
     Radio, Plus, Copy, Check, ExternalLink, Users, CheckCircle2,
-    Clock, Eye, EyeOff, Lock, Play, Square, Sparkles
+    Eye, EyeOff, Sparkles
 } from 'lucide-vue-next';
 
 const sessions = ref([]);
-const pagination = ref({ current_page: 1, last_page: 1, total: 0 });
+const pagination = ref({ current_page: 1, last_page: 1, total: 0, per_page: 15 });
 const loading = ref(true);
 
 // Create Modal State
@@ -30,6 +31,42 @@ const form = ref({
     expires_at: '',
 });
 
+const deckFilterConfigs = [
+    {
+        key: 'mode',
+        label: 'Deck Mode',
+        allLabel: 'All Modes',
+        options: [
+            { value: 'quiz', label: 'Quiz' },
+            { value: 'flashcard', label: 'Flashcard' },
+        ],
+    },
+    {
+        key: 'visibility',
+        label: 'Visibility',
+        allLabel: 'Private & Public',
+        options: [
+            { value: 'private', label: 'Private' },
+            { value: 'public', label: 'Public' },
+        ],
+    },
+];
+
+const deckSortConfig = {
+    label: 'Sort Decks',
+    defaultValue: 'recent',
+    options: [
+        { value: 'recent', label: 'Recently Updated' },
+        { value: 'title_asc', label: 'Title: A → Z' },
+        { value: 'entries_desc', label: 'Most Items' },
+    ],
+    comparators: {
+        recent: (a, b) => new Date(b.updated_at || 0) - new Date(a.updated_at || 0),
+        title_asc: (a, b) => String(a.title || '').localeCompare(String(b.title || '')),
+        entries_desc: (a, b) => (b.entries_count || 0) - (a.entries_count || 0),
+    },
+};
+
 const fetchHostedSessions = async (page = 1) => {
     loading.value = true;
     try {
@@ -39,6 +76,7 @@ const fetchHostedSessions = async (page = 1) => {
             current_page: data.current_page || 1,
             last_page: data.last_page || 1,
             total: data.total || 0,
+            per_page: data.per_page || 15,
         };
     } catch (e) {
         console.error('Failed to load hosted sessions', e);
@@ -59,38 +97,25 @@ const openCreateModal = async () => {
     };
     showCreateModal.value = true;
 
-    if (availableDecks.value.length === 0) {
-        loadingDecks.value = true;
-        try {
-            const { data } = await window.axios.get('/api/v1/decks', { params: { per_page: 100 } });
-            const list = Array.isArray(data) ? data : (data.data || []);
-            // Exclude drafts (must be private or public with >= 1 entry)
-            availableDecks.value = list.filter(d => d.visibility !== 'draft' && (d.entries_count ?? 1) > 0);
-        } catch (e) {
-            console.error('Failed to load decks', e);
-        } finally {
-            loadingDecks.value = false;
-        }
+    loadingDecks.value = true;
+    try {
+        const { data } = await window.axios.get('/decks', {
+            headers: { Accept: 'application/json' },
+            params: { picker: 1 },
+        });
+        const list = Array.isArray(data) ? data : (data.decks || data.data || []);
+        // Exclude drafts (must be private or public with >= 1 entry)
+        availableDecks.value = list.filter(d => d.visibility !== 'draft' && (d.entries_count ?? 1) > 0);
+    } catch (e) {
+        console.error('Failed to load decks', e);
+    } finally {
+        loadingDecks.value = false;
     }
 };
 
-const selectedMode = () => {
-    if (form.value.deck_ids.length === 0) return null;
-    const first = availableDecks.value.find(d => d.id === form.value.deck_ids[0]);
-    return first?.mode || null;
-};
-
-const toggleDeckSelection = (deck) => {
-    const idx = form.value.deck_ids.indexOf(deck.id);
-    if (idx > -1) {
-        form.value.deck_ids.splice(idx, 1);
-    } else {
-        const currentMode = selectedMode();
-        if (currentMode && deck.mode !== currentMode) return;
-        form.value.deck_ids.push(deck.id);
-        if (!form.value.title && form.value.deck_ids.length === 1) {
-            form.value.title = `${deck.title} — Class Session`;
-        }
+const handleDeckSelect = ({ item, selected, selectedIds }) => {
+    if (selected && !form.value.title && selectedIds.length === 1) {
+        form.value.title = `${item.title} — Class Session`;
     }
 };
 
@@ -270,13 +295,19 @@ onMounted(() => fetchHostedSessions());
             <PaginationBar
                 v-if="pagination.last_page > 1"
                 :current-page="pagination.current_page"
-                :last-page="pagination.last_page"
-                @page-change="fetchHostedSessions"
+                :total-items="pagination.total"
+                :per-page="pagination.per_page"
+                :show-per-page="false"
+                @update:current-page="fetchHostedSessions"
             />
         </div>
 
         <!-- Create Hosted Session Modal -->
-        <PopupPanel :show="showCreateModal" title="Host a Private / Live Session" @close="showCreateModal = false">
+        <PopupPanel
+            :show="showCreateModal"
+            title="Host a Private / Live Session"
+            @update:show="showCreateModal = $event"
+        >
             <form @submit.prevent="submitCreate" class="space-y-4">
                 <div>
                     <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-1.5">
@@ -296,28 +327,32 @@ onMounted(() => fetchHostedSessions());
                     <label class="block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-1.5">
                         Select Deck(s) (Same Mode)
                     </label>
-                    <div v-if="loadingDecks" class="text-xs text-[var(--text-secondary)] py-3">Loading your decks...</div>
-                    <div v-else-if="availableDecks.length === 0" class="text-xs text-amber-500 py-2">
-                        You have no active private or public decks yet. Save a deck as Private or Public in the Editor first.
-                    </div>
-                    <div v-else class="max-h-44 overflow-y-auto space-y-1.5 pr-1">
-                        <button
-                            v-for="deck in availableDecks"
-                            :key="deck.id"
-                            type="button"
-                            :disabled="selectedMode() && deck.mode !== selectedMode() && !form.deck_ids.includes(deck.id)"
-                            @click="toggleDeckSelection(deck)"
-                            class="w-full flex items-center justify-between px-3 py-2 rounded-xl border text-left text-sm transition disabled:opacity-40"
-                            :class="form.deck_ids.includes(deck.id)
-                                ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/10 text-[var(--text-primary)]'
-                                : 'border-[var(--border-subtle)] bg-[var(--bg-primary)] text-[var(--text-secondary)]'"
-                        >
-                            <span class="font-medium truncate pr-2">{{ deck.title }}</span>
-                            <span class="shrink-0 text-xs uppercase font-semibold px-2 py-0.5 rounded bg-[var(--bg-surface)]">
-                                {{ deck.mode }} · {{ deck.entries_count }}
+
+                    <SearchableSelectList
+                        v-model="form.deck_ids"
+                        :items="availableDecks"
+                        :loading="loadingDecks"
+                        :search-keys="['title', 'tags', 'category']"
+                        search-placeholder="Search decks by title, tag, or category..."
+                        :filter-configs="deckFilterConfigs"
+                        :sort-config="deckSortConfig"
+                        lock-same-key="mode"
+                        empty-text="You have no active private or public decks yet. Save a deck as Private or Public in the Editor first."
+                        @select="handleDeckSelect"
+                    >
+                        <template #item="{ item }">
+                            <div class="font-medium truncate">{{ item.title }}</div>
+                            <div v-if="item.folder?.name" class="text-[11px] opacity-65 truncate">
+                                Folder: {{ item.folder.name }}
+                            </div>
+                        </template>
+                        <template #badge="{ item }">
+                            <span class="text-xs uppercase font-semibold px-2 py-0.5 rounded bg-[var(--bg-surface)]">
+                                {{ item.mode }} · {{ item.entries_count }}
                             </span>
-                        </button>
-                    </div>
+                        </template>
+                    </SearchableSelectList>
+
                     <p v-if="formErrors.deck_ids" class="text-xs text-red-500 mt-1">{{ formErrors.deck_ids[0] }}</p>
                 </div>
 
