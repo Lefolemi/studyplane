@@ -115,8 +115,7 @@ const submitCreate = async () => {
 };
 
 const copyJoinInfo = async (code) => {
-    const joinUrl = `${window.location.origin}/join/${code}`;
-    await navigator.clipboard.writeText(joinUrl);
+    await navigator.clipboard.writeText(code);
     copiedCode.value = code;
     setTimeout(() => { copiedCode.value = null; }, 2000);
 };
@@ -225,7 +224,7 @@ onMounted(() => fetchHostedSessions());
                             <button
                                 type="button"
                                 @click="copyJoinInfo(item.join_code)"
-                                title="Copy invite link"
+                                title="Copy join code"
                                 class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] transition"
                             >
                                 <span class="font-mono text-sm font-bold tracking-widest text-[var(--accent-primary)]">

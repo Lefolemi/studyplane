@@ -2,18 +2,15 @@
 
 namespace App\Notifications;
 
-use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
 
 class StudyPlaneNotification extends Notification
 {
-    use Queueable;
-
     public function __construct(
         public string $title,
         public string $message,
-        public string $type = 'info',
         public ?string $url = null,
+        public ?int $deckId = null,
     ) {}
 
     public function via(object $notifiable): array
@@ -26,8 +23,8 @@ class StudyPlaneNotification extends Notification
         return [
             'title' => $this->title,
             'message' => $this->message,
-            'type' => $this->type,
             'url' => $this->url,
+            'deck_id' => $this->deckId,
         ];
     }
 }

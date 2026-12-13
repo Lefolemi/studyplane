@@ -56,10 +56,9 @@ const updateRoom = async (payload) => {
     }
 };
 
-const copyInviteLink = async () => {
+const copyJoinCode = async () => {
     if (!hostedSession.value) return;
-    const url = `${window.location.origin}/join/${hostedSession.value.join_code}`;
-    await navigator.clipboard.writeText(url);
+    await navigator.clipboard.writeText(hostedSession.value.join_code);
     copied.value = true;
     setTimeout(() => { copied.value = false; }, 2000);
 };
@@ -167,12 +166,12 @@ onUnmounted(() => {
                             </div>
                             <button
                                 type="button"
-                                @click="copyInviteLink"
+                                @click="copyJoinCode"
                                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent-primary)]"
                             >
                                 <Check v-if="copied" class="w-3.5 h-3.5 text-emerald-500" />
                                 <Copy v-else class="w-3.5 h-3.5" />
-                                {{ copied ? 'Copied Link' : 'Copy Link' }}
+                                {{ copied ? 'Copied Code' : 'Copy Code' }}
                             </button>
                         </div>
 
