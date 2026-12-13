@@ -8,6 +8,7 @@ use App\Models\Deck;
 use App\Models\DeckComment;
 use App\Models\Report;
 use App\Models\User;
+use App\Notifications\StudyPlaneNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -42,8 +43,19 @@ class AdminController extends Controller
         ]);
 
         $admin = $request->user();
+        $reportable = $report->reportable;
 
-        DB::transaction(function () use ($validated, $report, $admin) {
+        // Collect all pending reporters before updating status so we can notify them
+        $pendingReporters = Report::where('reportable_type', $report->reportable_type)
+            ->where('reportable_id', $report->reportable_id)
+            ->where('status', 'pending')
+            ->with('reporter')
+            ->get()
+            ->pluck('reporter')
+            ->filter()
+            ->unique('id');
+
+        DB::transaction(function () use ($validated, $report, $reportable, $admin) {
             $action = $validated['action'];
 
             if ($action === 'dismiss') {
@@ -52,13 +64,13 @@ class AdminController extends Controller
                     'resolved_by' => $admin->id,
                 ]);
             } else {
-                if ($action === 'quarantine_deck' && $report->reportable instanceof Deck) {
-                    $report->reportable->update(['is_quarantined' => true]);
-                } elseif ($action === 'delete_deck' && $report->reportable instanceof Deck) {
-                    $report->reportable->update(['is_quarantined' => true]);
-                    $report->reportable->delete();
-                } elseif ($action === 'delete_comment' && $report->reportable instanceof DeckComment) {
-                    $report->reportable->delete();
+                if ($action === 'quarantine_deck' && $reportable instanceof Deck) {
+                    $reportable->update(['is_quarantined' => true]);
+                } elseif ($action === 'delete_deck' && $reportable instanceof Deck) {
+                    $reportable->update(['is_quarantined' => true]);
+                    $reportable->delete();
+                } elseif ($action === 'delete_comment' && $reportable instanceof DeckComment) {
+                    $reportable->delete();
                 }
 
                 // Resolve all pending reports targeting this same entity
@@ -79,6 +91,38 @@ class AdminController extends Controller
                 'metadata' => ['report_id' => $report->id],
             ]);
         });
+
+        $action = $validated['action'];
+
+        // Notify the content owner when moderation action was taken
+        if ($action !== 'dismiss' && $reportable) {
+            if ($reportable instanceof Deck && $reportable->user_id !== $admin->id) {
+                $verb = $action === 'quarantine_deck' ? 'quarantined' : 'removed';
+                $reportable->user?->notify(new StudyPlaneNotification(
+                    title: 'Moderation Notice',
+                    message: "Your public deck \"{$reportable->title}\" was {$verb} following a moderation review.",
+                    url: $action === 'quarantine_deck' ? route('decks.show', $reportable->id) : '/decks',
+                ));
+            } elseif ($reportable instanceof DeckComment && $reportable->user_id !== $admin->id) {
+                $deckTitle = $reportable->deck?->title ?? 'a community deck';
+                $reportable->user?->notify(new StudyPlaneNotification(
+                    title: 'Comment Removed',
+                    message: "Your comment on \"{$deckTitle}\" was removed for violating community guidelines.",
+                    url: $reportable->deck_id ? route('explore.show', $reportable->deck_id) : '/explore',
+                ));
+            }
+
+            // Thank reporters whose pending reports were resolved
+            foreach ($pendingReporters as $reporter) {
+                if ($reporter->id !== $admin->id) {
+                    $reporter->notify(new StudyPlaneNotification(
+                        title: 'Report Resolved',
+                        message: 'Thank you for helping keep StudyPlane safe. Action has been taken on your report.',
+                        url: '/notifications',
+                    ));
+                }
+            }
+        }
 
         return response()->json([
             'message' => 'Report action executed and logged.',
@@ -121,6 +165,8 @@ class AdminController extends Controller
             'is_verified' => ['sometimes', 'boolean'],
         ]);
 
+        $previousRole = $user->role;
+
         if (array_key_exists('is_verified', $validated)) {
             $user->email_verified_at = $validated['is_verified'] ? ($user->email_verified_at ?? now()) : null;
             unset($validated['is_verified']);
@@ -128,6 +174,14 @@ class AdminController extends Controller
 
         $user->fill($validated);
         $user->save();
+
+        if ($user->role !== $previousRole && $user->id !== $request->user()->id) {
+            $user->notify(new StudyPlaneNotification(
+                title: 'Account Role Updated',
+                message: "Your StudyPlane account role has been updated to {$user->role}.",
+                url: $user->role === 'admin' ? '/admin' : '/dashboard',
+            ));
+        }
 
         AuditLog::create([
             'admin_id' => $request->user()->id,
@@ -195,6 +249,12 @@ class AdminController extends Controller
             'banned_until' => null,
             'ban_reason' => null,
         ]);
+
+        $user->notify(new StudyPlaneNotification(
+            title: 'Account Suspension Lifted',
+            message: 'Your StudyPlane account access has been restored.',
+            url: '/dashboard',
+        ));
 
         AuditLog::create([
             'admin_id' => $request->user()->id,

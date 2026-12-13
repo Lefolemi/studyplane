@@ -7,6 +7,8 @@ use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Schema;
 
+use App\Notifications\StudyPlaneNotification;
+
 class StudyTelemetryService
 {
     public function recordActivity(User $user, string $mode, int $itemsCount, int $secondsSpent = 0): void
@@ -62,5 +64,15 @@ class StudyTelemetryService
 
         $user->last_studied_date = $today;
         $user->save();
+
+        $milestones = [3, 7, 14, 30, 50, 100, 365];
+
+        if (in_array((int) $user->current_streak, $milestones, true)) {
+            $user->notify(new StudyPlaneNotification(
+                title: "{$user->current_streak}-Day Study Streak!",
+                message: "You've studied {$user->current_streak} days in a row. Keep the momentum going!",
+                url: '/dashboard',
+            ));
+        }
     }
 }

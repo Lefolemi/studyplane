@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use App\Notifications\StudyPlaneNotification;
 
 class StudyController extends Controller
 {
@@ -375,6 +376,16 @@ class StudyController extends Controller
             $answeredSoFar = $session->correct_count + $session->wrong_count;
             if ($answeredSoFar >= $session->total_entries && ! $session->completed_at) {
                 $session->update(['completed_at' => now()]);
+                $session->loadMissing('hostedSession');
+
+                if ($session->hostedSession && $session->hostedSession->host_id !== $user->id) {
+                    $label = $session->participant_label ?: "@{$user->username}";
+                    $session->hostedSession->host?->notify(new StudyPlaneNotification(
+                        title: 'Participant Finished Room',
+                        message: "{$label} completed \"{$session->hostedSession->title}\".",
+                        url: "/host/{$session->hostedSession->id}",
+                    ));
+                }
             }
         }
 
@@ -540,6 +551,15 @@ class StudyController extends Controller
 
         $totalGraded = count($results);
         $scorePercent = $totalGraded > 0 ? round(($correctCount / $totalGraded) * 100, 1) : 0;
+
+        if ($session->hostedSession && $session->hostedSession->host_id !== $user->id) {
+            $label = $session->participant_label ?: "@{$user->username}";
+            $session->hostedSession->host?->notify(new StudyPlaneNotification(
+                title: 'Participant Finished Quiz Room',
+                message: "{$label} scored {$scorePercent}% ({$scorePoints} pts) in \"{$session->hostedSession->title}\".",
+                url: "/host/{$session->hostedSession->id}",
+            ));
+        }
 
         return response()->json([
             'message' => 'Quiz graded.',

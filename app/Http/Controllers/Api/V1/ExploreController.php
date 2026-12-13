@@ -7,6 +7,8 @@ use App\Models\Deck;
 use App\Models\DeckComment;
 use App\Models\DeckVote;
 use App\Models\Report;
+use App\Models\User;
+use App\Notifications\StudyPlaneNotification;
 use App\Services\DeckCloningService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -157,7 +159,17 @@ class ExploreController extends Controller
     {
         abort_unless($deck->visibility === 'public' && ! $deck->is_quarantined, 404);
 
-        $cloned = $this->cloningService->cloneDeck($deck, $request->user());
+        $user = $request->user();
+        $cloned = $this->cloningService->cloneDeck($deck, $user);
+
+        if ($deck->user_id !== $user->id) {
+            $deck->user?->notify(new StudyPlaneNotification(
+                title: 'Deck Saved to a Library',
+                message: "@{$user->username} saved a copy of \"{$deck->title}\".",
+                url: route('explore.show', $deck->id),
+                deckId: $deck->id,
+            ));
+        }
 
         return response()->json([
             'message' => 'Deck saved to your personal library.',
@@ -179,15 +191,18 @@ class ExploreController extends Controller
         $user = $request->user();
         $targetVote = (int) $validated['vote'];
 
-        $activeVote = DB::transaction(function () use ($user, $deck, $targetVote) {
+        [$activeVote, $isNewUpvote] = DB::transaction(function () use ($user, $deck, $targetVote) {
             $existing = DeckVote::where('user_id', $user->id)
                 ->where('deck_id', $deck->id)
                 ->first();
+
+            $newUpvote = false;
 
             if ($existing && $existing->vote === $targetVote) {
                 $existing->delete();
                 $resultVote = 0;
             } elseif ($existing) {
+                $newUpvote = ($existing->vote !== 1 && $targetVote === 1);
                 $existing->update(['vote' => $targetVote]);
                 $resultVote = $targetVote;
             } else {
@@ -197,6 +212,7 @@ class ExploreController extends Controller
                     'vote' => $targetVote,
                 ]);
                 $resultVote = $targetVote;
+                $newUpvote = ($targetVote === 1);
             }
 
             $deck->update([
@@ -204,8 +220,17 @@ class ExploreController extends Controller
                 'dislikes_count' => DeckVote::where('deck_id', $deck->id)->where('vote', -1)->count(),
             ]);
 
-            return $resultVote;
+            return [$resultVote, $newUpvote];
         });
+
+        if ($isNewUpvote && $deck->user_id !== $user->id) {
+            $deck->user?->notify(new StudyPlaneNotification(
+                title: 'New Upvote on Your Deck',
+                message: "@{$user->username} upvoted \"{$deck->title}\".",
+                url: route('explore.show', $deck->id),
+                deckId: $deck->id,
+            ));
+        }
 
         $deck->refresh();
 
@@ -249,11 +274,22 @@ class ExploreController extends Controller
             ]);
         }
 
+        $user = $request->user();
+
         $comment = DeckComment::create([
-            'user_id' => $request->user()->id,
+            'user_id' => $user->id,
             'deck_id' => $deck->id,
             'body' => $cleanBody,
         ]);
+
+        if ($deck->user_id !== $user->id) {
+            $deck->user?->notify(new StudyPlaneNotification(
+                title: 'New Comment on Your Deck',
+                message: "@{$user->username} commented on \"{$deck->title}\": \"" . str($cleanBody)->limit(80) . "\"",
+                url: route('explore.show', $deck->id),
+                deckId: $deck->id,
+            ));
+        }
 
         return response()->json([
             'message' => 'Comment posted.',
@@ -326,6 +362,17 @@ class ExploreController extends Controller
             'details' => isset($validated['details']) ? trim(strip_tags($validated['details'])) : null,
             'status' => 'pending',
         ]);
+
+        User::where('role', 'admin')
+            ->where('id', '!=', $user->id)
+            ->get()
+            ->each(function (User $admin) use ($user, $validated) {
+                $admin->notify(new StudyPlaneNotification(
+                    title: 'New Moderation Report',
+                    message: "@{$user->username} reported a {$validated['target_type']} for {$validated['reason']}.",
+                    url: '/admin',
+                ));
+            });
 
         return response()->json([
             'message' => 'Report submitted for administrative review.',

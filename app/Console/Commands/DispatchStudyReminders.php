@@ -10,6 +10,8 @@ use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Mail;
 
+use App\Notifications\StudyPlaneNotification;
+
 class DispatchStudyReminders extends Command
 {
     protected $signature = 'studyplane:dispatch-study-reminders';
@@ -69,6 +71,17 @@ class DispatchStudyReminders extends Command
             }
 
             Mail::to($user->email)->queue(new StudyReminderMail($user, $dueCount));
+
+            $streakNote = $user->current_streak > 0
+                ? " Keep your {$user->current_streak}-day streak alive!"
+                : '';
+
+            $user->notify(new StudyPlaneNotification(
+                title: 'Daily Study Reminder',
+                message: "You have {$dueCount} card(s) due for review today.{$streakNote}",
+                url: '/study?due_only=1',
+            ));
+            
             $queuedCount++;
         }
 
