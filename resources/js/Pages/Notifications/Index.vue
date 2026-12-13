@@ -31,7 +31,7 @@ const fetchNotifications = async (pageNum = 1) => {
 const markRead = async (item) => {
     if (item.read_at) return;
     try {
-        const { data } = await axios.post(`/api/v1/notifications/${item.id}/read`);
+        const { data } = await axios.patch(`/api/v1/notifications/${item.id}/read`);
         item.read_at = new Date().toISOString();
         unreadCount.value = data.unread_count ?? Math.max(0, unreadCount.value - 1);
     } catch {
