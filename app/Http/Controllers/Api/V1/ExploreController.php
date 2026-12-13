@@ -26,7 +26,7 @@ class ExploreController extends Controller
     {
         $query = Deck::where('visibility', 'public')
             ->where('is_quarantined', false)
-            ->with(['user:id,name,username']);
+            ->with(['user:id,name,username,avatar_path']);
 
         if ($request->filled('q')) {
             $term = trim((string) $request->input('q'));
@@ -81,7 +81,7 @@ class ExploreController extends Controller
             ->where('is_quarantined', false)
             ->where('user_id', '!=', $user->id)
             ->when(count($excludedIds) > 0, fn ($q) => $q->whereNotIn('id', $excludedIds))
-            ->with(['user:id,name,username'])
+            ->with(['user:id,name,username,avatar_path'])
             ->orderByDesc('saves_count')
             ->limit(40)
             ->get();
@@ -114,7 +114,7 @@ class ExploreController extends Controller
         $isAuthenticated = $user !== null;
 
         $deck->load([
-            'user:id,name,username',
+            'user:id,name,username,avatar_path',
             'entries' => function ($q) use ($isAuthenticated) {
                 $q->orderBy('sort_order');
                 if (! $isAuthenticated) {
@@ -140,12 +140,14 @@ class ExploreController extends Controller
             return $item;
         });
 
+        $deck->setRelation('entries', $entries);
+
         $userVote = $isAuthenticated
             ? DeckVote::where('user_id', $user->id)->where('deck_id', $deck->id)->value('vote') ?? 0
             : 0;
 
         return response()->json([
-            'deck' => $deck->makeHidden('entries'),
+            'deck' => $deck,
             'entries' => $entries,
             'is_truncated_preview' => ! $isAuthenticated && $deck->entries_count > 5,
             'user_vote' => $userVote,
@@ -250,7 +252,8 @@ class ExploreController extends Controller
         abort_unless($deck->visibility === 'public' && ! $deck->is_quarantined, 404);
 
         $comments = $deck->comments()
-            ->with(['user:id,name,username'])
+            ->with(['user:id,name,username,avatar_path'])
+            ->latest()
             ->paginate(20);
 
         return response()->json($comments);
@@ -293,12 +296,12 @@ class ExploreController extends Controller
 
         return response()->json([
             'message' => 'Comment posted.',
-            'comment' => $comment->load('user:id,name,username'),
+            'comment' => $comment->load('user:id,name,username,avatar_path'),
         ], 201);
     }
 
     /**
-     * Delete Comment (Allowed for Comment Author or Deck Owner).
+     * Delete Comment (Allowed for Comment Author, Deck Owner, or Admin).
      */
     public function destroyComment(Request $request, DeckComment $comment)
     {
@@ -322,6 +325,11 @@ class ExploreController extends Controller
      */
     public function report(Request $request)
     {
+        $request->merge([
+            'target_type' => $request->input('target_type', $request->input('reportable_type')),
+            'target_id' => $request->input('target_id', $request->input('reportable_id')),
+        ]);
+
         $validated = $request->validate([
             'target_type' => ['required', Rule::in(['deck', 'comment'])],
             'target_id' => ['required', 'integer'],

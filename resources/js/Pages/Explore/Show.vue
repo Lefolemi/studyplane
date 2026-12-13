@@ -22,7 +22,7 @@ const user = computed(() => page.props.auth?.user);
 const deck = ref(null);
 const comments = ref([]);
 const loading = ref(true);
-const userVote = ref(null); // 'like' | 'dislike' | null
+const userVote = ref(0); // 1 | -1 | 0
 const voting = ref(false);
 
 // Clone confirmation modal state
@@ -49,6 +49,12 @@ const reportDetails = ref('');
 const reporting = ref(false);
 const statusBanner = ref('');
 
+const normalizeVote = (raw) => {
+    if (raw === 1 || raw === '1' || raw === 'like') return 1;
+    if (raw === -1 || raw === '-1' || raw === 'dislike') return -1;
+    return 0;
+};
+
 const formatCategoryLabel = (slug) =>
     String(slug || 'general')
         .replace(/_/g, ' ')
@@ -74,7 +80,7 @@ const fetchDeckDetails = async () => {
         ]);
 
         deck.value = deckRes.data.deck || deckRes.data;
-        userVote.value = deckRes.data.user_vote ?? deck.value.user_vote ?? null;
+        userVote.value = normalizeVote(deckRes.data.user_vote ?? deck.value.user_vote ?? 0);
 
         const rawComments = commentsRes.data.data || commentsRes.data.comments || commentsRes.data;
         comments.value = Array.isArray(rawComments) ? rawComments : [];
@@ -83,18 +89,20 @@ const fetchDeckDetails = async () => {
     }
 };
 
-const handleVote = async (type) => {
+const handleVote = async (direction) => {
     if (!user.value?.is_verified && !user.value?.email_verified_at) {
         statusBanner.value = 'Verify your email (Tier 2) to vote on decks.';
         return;
     }
     if (voting.value) return;
 
+    const targetVote = direction === 'like' ? 1 : -1;
+    const nextVote = userVote.value === targetVote ? 0 : targetVote;
+
     voting.value = true;
     try {
         const { data } = await axios.post(`/api/v1/explore/${props.deckId}/vote`, {
-            vote: type,
-            type: type,
+            vote: nextVote === 0 ? targetVote : nextVote,
         });
 
         if (data.deck) {
@@ -106,7 +114,8 @@ const handleVote = async (type) => {
         } else {
             await fetchDeckDetails();
         }
-        userVote.value = data.user_vote !== undefined ? data.user_vote : (userVote.value === type ? null : type);
+
+        userVote.value = data.user_vote !== undefined ? normalizeVote(data.user_vote) : nextVote;
     } catch (err) {
         statusBanner.value = err.response?.data?.message || 'Unable to register vote.';
     } finally {
@@ -153,7 +162,6 @@ const submitComment = async () => {
     try {
         const { data } = await axios.post(`/api/v1/explore/${props.deckId}/comments`, {
             body: newComment.value.trim(),
-            content: newComment.value.trim(),
         });
 
         const created = data.comment || data;
@@ -300,8 +308,9 @@ onMounted(fetchDeckDetails);
                             <button
                                 type="button"
                                 @click="handleVote('like')"
-                                class="px-3 py-1.5 border rounded text-xs font-semibold flex items-center gap-1.5 transition"
-                                :style="userVote === 'like' ? 'border-color: var(--accent-primary); background: var(--bg-subtle);' : 'border-color: var(--border-color);'"
+                                :disabled="voting"
+                                class="px-3 py-1.5 border rounded text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50"
+                                :style="userVote === 1 ? 'border-color: var(--accent-primary); background: var(--bg-subtle);' : 'border-color: var(--border-color);'"
                             >
                                 <ThumbsUp class="w-3.5 h-3.5" /> {{ deck.likes_count ?? 0 }}
                             </button>
@@ -309,8 +318,9 @@ onMounted(fetchDeckDetails);
                             <button
                                 type="button"
                                 @click="handleVote('dislike')"
-                                class="px-3 py-1.5 border rounded text-xs font-semibold flex items-center gap-1.5 transition"
-                                :style="userVote === 'dislike' ? 'border-color: var(--accent-primary); background: var(--bg-subtle);' : 'border-color: var(--border-color);'"
+                                :disabled="voting"
+                                class="px-3 py-1.5 border rounded text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50"
+                                :style="userVote === -1 ? 'border-color: var(--accent-primary); background: var(--bg-subtle);' : 'border-color: var(--border-color);'"
                             >
                                 <ThumbsDown class="w-3.5 h-3.5" /> {{ deck.dislikes_count ?? 0 }}
                             </button>
@@ -474,10 +484,10 @@ onMounted(fetchDeckDetails);
             <PopupPanel
                 :show="Boolean(reportTarget)"
                 :title="reportTarget ? `Report ${reportTarget.label}` : 'Report Content'"
-                max-width="md"
+                max-width-class="max-w-md"
                 @update:show="!$event && !reporting && (reportTarget = null)"
             >
-                <div class="p-6 space-y-4">
+                <div class="space-y-4">
                     <div class="flex items-start gap-2.5 p-3 rounded border text-xs" style="background: var(--bg-subtle); border-color: var(--border-color);">
                         <AlertTriangle class="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
                         <span>Flag this {{ reportTarget?.type }} for moderator review under StudyPlane community guidelines.</span>
@@ -491,9 +501,9 @@ onMounted(fetchDeckDetails);
                             style="background: var(--bg-primary); border-color: var(--border-color); color: var(--text-primary);"
                         >
                             <option value="spam">Spam or misleading content</option>
-                            <option value="inaccurate">Factually inaccurate / broken answers</option>
+                            <option value="incorrect_info">Factually inaccurate / broken answers</option>
                             <option value="copyright">Copyright / unauthorized upload</option>
-                            <option value="harassment">Harassment or abusive language</option>
+                            <option value="offensive">Harassment or offensive language</option>
                             <option value="other">Other policy violation</option>
                         </select>
                     </div>
@@ -508,28 +518,28 @@ onMounted(fetchDeckDetails);
                             style="background: var(--bg-primary); border-color: var(--border-color); color: var(--text-primary);"
                         />
                     </div>
-
-                    <div class="flex justify-end gap-2 pt-2 border-t" style="border-color: var(--border-color);">
-                        <button
-                            type="button"
-                            @click="reportTarget = null"
-                            :disabled="reporting"
-                            class="px-4 py-2 border rounded text-xs font-medium"
-                            style="border-color: var(--border-color);"
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            type="button"
-                            @click="submitReport"
-                            :disabled="reporting"
-                            class="px-4 py-2 rounded text-xs font-semibold disabled:opacity-50"
-                            style="background: var(--accent-primary); color: var(--accent-text);"
-                        >
-                            {{ reporting ? 'Submitting...' : 'Submit Report' }}
-                        </button>
-                    </div>
                 </div>
+
+                <template #footer>
+                    <button
+                        type="button"
+                        @click="reportTarget = null"
+                        :disabled="reporting"
+                        class="px-4 py-2 border rounded text-xs font-medium"
+                        style="border-color: var(--border-color); background: var(--bg-surface);"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        @click="submitReport"
+                        :disabled="reporting"
+                        class="px-4 py-2 rounded text-xs font-semibold disabled:opacity-50"
+                        style="background: var(--accent-primary); color: var(--accent-text);"
+                    >
+                        {{ reporting ? 'Submitting...' : 'Submit Report' }}
+                    </button>
+                </template>
             </PopupPanel>
         </div>
     </AuthenticatedLayout>
