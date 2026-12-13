@@ -87,11 +87,18 @@ class User extends Authenticatable implements MustVerifyEmail
     protected static function booted(): void
     {
         static::created(function (User $user) {
-            $user->marks()->createMany([
+            $defaultMarks = [
                 ['name' => 'Red Mark', 'color' => '#EF4444', 'sort_order' => 1],
                 ['name' => 'Yellow Mark', 'color' => '#F59E0B', 'sort_order' => 2],
                 ['name' => 'Green Mark', 'color' => '#10B981', 'sort_order' => 3],
-            ]);
+            ];
+
+            foreach ($defaultMarks as $mark) {
+                $user->marks()->firstOrCreate(
+                    ['name' => $mark['name']],
+                    ['color' => $mark['color'], 'sort_order' => $mark['sort_order']]
+                );
+            }
         });
     }
 

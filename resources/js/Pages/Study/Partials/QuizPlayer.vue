@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, onUnmounted } from 'vue';
+import { computed, onMounted, onUnmounted } from 'vue';
 import { Flag, ChevronLeft, ChevronRight } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -7,7 +7,7 @@ const props = defineProps({
     entry: { type: Object, required: true },
     currentIndex: { type: Number, required: true },
     answers: { type: Object, required: true },
-    flaggedIds: { type: Object, required: true },
+    flaggedIds: { type: [Object, Array], default: () => new Set() },
     userMarks: { type: Array, default: () => [] },
     convertFlagMarkId: { type: [String, Number], default: '' },
     submitting: { type: Boolean, default: false },
@@ -22,6 +22,20 @@ const emit = defineEmits([
     'next',
     'submit',
 ]);
+
+const isFlagged = (id) => {
+    if (!props.flaggedIds) return false;
+    if (typeof props.flaggedIds.has === 'function') return props.flaggedIds.has(id);
+    if (Array.isArray(props.flaggedIds)) return props.flaggedIds.includes(id);
+    return false;
+};
+
+const flaggedCount = computed(() => {
+    if (!props.flaggedIds) return 0;
+    if (typeof props.flaggedIds.size === 'number') return props.flaggedIds.size;
+    if (Array.isArray(props.flaggedIds)) return props.flaggedIds.length;
+    return 0;
+});
 
 const isEntryAnswered = (id) => {
     const val = props.answers[id];
@@ -68,10 +82,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown));
                 class="w-7 h-7 rounded text-xs font-bold border flex items-center justify-center transition"
                 :class="{
                     'ring-2 ring-offset-1': idx === currentIndex,
-                    'border-amber-500 text-amber-500': flaggedIds.has(item.id),
-                    'bg-emerald-500/15 border-emerald-500 text-emerald-500': !flaggedIds.has(item.id) && isEntryAnswered(item.id),
+                    'border-amber-500 text-amber-500': isFlagged(item.id),
+                    'bg-emerald-500/15 border-emerald-500 text-emerald-500': !isFlagged(item.id) && isEntryAnswered(item.id),
                 }"
-                :style="!flaggedIds.has(item.id) && !isEntryAnswered(item.id) ? 'border-color: var(--border-color); opacity: 0.7;' : ''"
+                :style="!isFlagged(item.id) && !isEntryAnswered(item.id) ? 'border-color: var(--border-color); opacity: 0.7;' : ''"
             >
                 {{ idx + 1 }}
             </button>
@@ -84,10 +98,10 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown));
                     type="button"
                     @click="emit('toggle-flag')"
                     class="px-2.5 py-1 rounded text-xs border flex items-center gap-1"
-                    :class="flaggedIds.has(entry.id) ? 'border-amber-500 text-amber-500 font-bold' : 'opacity-70'"
+                    :class="isFlagged(entry.id) ? 'border-amber-500 text-amber-500 font-bold' : 'opacity-70'"
                 >
                     <Flag class="w-3.5 h-3.5" />
-                    {{ flaggedIds.has(entry.id) ? 'Flagged (F)' : 'Flag question (F)' }}
+                    {{ isFlagged(entry.id) ? 'Flagged (F)' : 'Flag question (F)' }}
                 </button>
             </div>
 
@@ -173,8 +187,8 @@ onUnmounted(() => window.removeEventListener('keydown', handleKeydown));
                     <ChevronLeft class="w-4 h-4" /> Previous
                 </button>
 
-                <div v-if="flaggedIds.size > 0 && userMarks.length > 0 && currentIndex === entries.length - 1" class="flex items-center gap-2 text-xs">
-                    <span>Save {{ flaggedIds.size }} flagged to:</span>
+                <div v-if="flaggedCount > 0 && userMarks.length > 0 && currentIndex === entries.length - 1" class="flex items-center gap-2 text-xs">
+                    <span>Save {{ flaggedCount }} flagged to:</span>
                     <select
                         :value="convertFlagMarkId"
                         @change="emit('update:convertFlagMarkId', $event.target.value)"

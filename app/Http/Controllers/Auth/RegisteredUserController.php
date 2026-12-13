@@ -40,29 +40,15 @@ class RegisteredUserController extends Controller
             'timezone' => ['nullable', 'string', 'timezone'],
         ]);
 
-        $user = DB::transaction(function () use ($request) {
-            $user = User::create([
-                'name' => trim($request->name),
-                'username' => strtolower(trim($request->username)),
-                'email' => strtolower(trim($request->email)),
-                'password' => Hash::make($request->password),
-                'role' => 'student',
-                'theme_preference' => 'light',
-                'timezone' => $request->timezone ?: 'UTC',
-            ]);
-
-            $defaultMarks = [
-                ['name' => 'Red Mark', 'color' => '#EF4444', 'sort_order' => 1],
-                ['name' => 'Yellow Mark', 'color' => '#F59E0B', 'sort_order' => 2],
-                ['name' => 'Green Mark', 'color' => '#10B981', 'sort_order' => 3],
-            ];
-
-            foreach ($defaultMarks as $mark) {
-                $user->marks()->create($mark);
-            }
-
-            return $user;
-        });
+        $user = User::create([
+            'name' => trim($request->name),
+            'username' => strtolower(trim($request->username)),
+            'email' => strtolower(trim($request->email)),
+            'password' => Hash::make($request->password),
+            'role' => 'student',
+            'theme_preference' => 'light',
+            'timezone' => $request->timezone ?: 'UTC',
+        ]);
 
         event(new Registered($user));
 

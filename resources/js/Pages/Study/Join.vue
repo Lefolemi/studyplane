@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { Head, usePage } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import QuizPlayer from '@/Pages/Study/Partials/QuizPlayer.vue';
@@ -29,6 +29,30 @@ const lobbyParticipants = ref(1);
 const resultPayload = ref(null);
 let lobbyTimer = null;
 
+// Player State (Orchestrates QuizPlayer & FlashcardPlayer)
+const currentIndex = ref(0);
+const answers = ref({});
+const flaggedIds = ref(new Set());
+const submitting = ref(false);
+const startedAtMs = ref(null);
+
+// Flashcard queue & counters
+const flashcardQueue = ref([]);
+const flashcardRatings = ref({ again: 0, hard: 0, good: 0, easy: 0 });
+
+const currentQuizEntry = computed(() => entriesData.value[currentIndex.value] || null);
+const currentFlashcardEntry = computed(() => flashcardQueue.value[0] || null);
+
+const resetPlayerState = (entries) => {
+    currentIndex.value = 0;
+    answers.value = {};
+    flaggedIds.value = new Set();
+    submitting.value = false;
+    startedAtMs.value = Date.now();
+    flashcardQueue.value = [...entries];
+    flashcardRatings.value = { again: 0, hard: 0, good: 0, easy: 0 };
+};
+
 const submitJoin = async () => {
     if (!joinCode.value.trim()) return;
     joining.value = true;
@@ -42,13 +66,15 @@ const submitJoin = async () => {
 
         hostedMeta.value = data.hosted_session;
         sessionData.value = data.session;
-        entriesData.value = data.entries;
+        entriesData.value = data.entries || [];
+        resetPlayerState(entriesData.value);
 
         if (data.hosted_session.pacing === 'live' && data.hosted_session.status === 'lobby') {
             stage.value = 'lobby';
             startLobbyPolling();
         } else {
             stage.value = 'playing';
+            startedAtMs.value = Date.now();
         }
     } catch (e) {
         errorMessage.value = e.response?.data?.errors?.join_code?.[0]
@@ -68,6 +94,7 @@ const startLobbyPolling = () => {
             lobbyParticipants.value = data.participants_count || 1;
             if (data.status === 'active') {
                 stopLobbyPolling();
+                startedAtMs.value = Date.now();
                 stage.value = 'playing';
             } else if (data.status === 'ended') {
                 stopLobbyPolling();
@@ -87,9 +114,73 @@ const stopLobbyPolling = () => {
     }
 };
 
-const handleSessionCompleted = (payload) => {
-    resultPayload.value = payload;
-    stage.value = 'result';
+const toggleFlag = () => {
+    const id = currentQuizEntry.value?.id;
+    if (!id) return;
+    const next = new Set(flaggedIds.value);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    flaggedIds.value = next;
+};
+
+const getDurationSeconds = () => {
+    if (!startedAtMs.value) return 0;
+    return Math.max(1, Math.round((Date.now() - startedAtMs.value) / 1000));
+};
+
+const submitQuiz = async () => {
+    if (!sessionData.value || submitting.value) return;
+    submitting.value = true;
+    errorMessage.value = '';
+
+    const formattedAnswers = entriesData.value.map((entry) => ({
+        deck_entry_id: entry.id,
+        answer: answers.value[entry.id] ?? null,
+    }));
+
+    try {
+        const { data } = await window.axios.post(`/api/v1/study/sessions/${sessionData.value.id}/submit-quiz`, {
+            answers: formattedAnswers,
+            duration_seconds: getDurationSeconds(),
+        });
+        resultPayload.value = data;
+        stage.value = 'result';
+    } catch (e) {
+        errorMessage.value = e.response?.data?.message || 'Failed to submit quiz.';
+    } finally {
+        submitting.value = false;
+    }
+};
+
+const handleFlashcardRate = async (rating) => {
+    const card = currentFlashcardEntry.value;
+    if (!card || !sessionData.value || submitting.value) return;
+    submitting.value = true;
+    errorMessage.value = '';
+
+    try {
+        const { data } = await window.axios.post(`/api/v1/study/sessions/${sessionData.value.id}/rate`, {
+            entry_id: card.id,
+            rating,
+            duration_seconds: getDurationSeconds(),
+        });
+
+        flashcardRatings.value[rating] = (flashcardRatings.value[rating] || 0) + 1;
+        const remaining = flashcardQueue.value.slice(1);
+        if (rating === 'again') {
+            remaining.push(card);
+        }
+        flashcardQueue.value = remaining;
+
+        if (remaining.length === 0) {
+            resultPayload.value = data;
+            stage.value = 'result';
+        }
+    } catch (e) {
+        errorMessage.value = e.response?.data?.message || 'Failed to record card rating.';
+    } finally {
+        submitting.value = false;
+    }
 };
 
 onMounted(() => {
@@ -189,26 +280,54 @@ onUnmounted(() => stopLobbyPolling());
                 </div>
             </div>
 
-            <!-- Stage 3: Active Study Player (Reuses Existing Quiz & Flashcard Players) -->
+            <!-- Stage 3: Active Study Player -->
             <div v-else-if="stage === 'playing' && sessionData">
                 <div class="mb-4 px-4 py-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-between text-xs">
                     <span class="font-semibold text-[var(--text-primary)]">{{ hostedMeta?.title }}</span>
-                    <span class="font-mono font-bold text-[var(--accent-primary)]">Code: {{ hostedMeta?.join_code }}</span>
+                    <div class="flex items-center gap-3">
+                        <span v-if="sessionData.mode === 'quiz'" class="opacity-70">
+                            Question {{ currentIndex + 1 }} / {{ entriesData.length }}
+                        </span>
+                        <span v-else class="opacity-70">
+                            {{ flashcardQueue.length }} card(s) left
+                        </span>
+                        <span class="font-mono font-bold text-[var(--accent-primary)]">Code: {{ hostedMeta?.join_code }}</span>
+                    </div>
                 </div>
 
+                <p v-if="errorMessage" class="mb-3 text-xs font-medium text-red-500">
+                    {{ errorMessage }}
+                </p>
+
                 <QuizPlayer
-                    v-if="sessionData.mode === 'quiz'"
-                    :session="sessionData"
+                    v-if="sessionData.mode === 'quiz' && currentQuizEntry"
                     :entries="entriesData"
-                    @completed="handleSessionCompleted"
+                    :entry="currentQuizEntry"
+                    :current-index="currentIndex"
+                    :answers="answers"
+                    :flagged-ids="flaggedIds"
+                    :submitting="submitting"
+                    @update:answer="(val) => (answers[currentQuizEntry.id] = val)"
+                    @toggle-flag="toggleFlag"
+                    @jump="(idx) => (currentIndex = idx)"
+                    @prev="currentIndex = Math.max(0, currentIndex - 1)"
+                    @next="currentIndex = Math.min(entriesData.length - 1, currentIndex + 1)"
+                    @submit="submitQuiz"
                 />
 
                 <FlashcardPlayer
-                    v-else
-                    :session="sessionData"
-                    :entries="entriesData"
-                    @completed="handleSessionCompleted"
+                    v-else-if="currentFlashcardEntry"
+                    :entry="currentFlashcardEntry"
+                    :submitting="submitting"
+                    @rate="handleFlashcardRate"
                 />
+
+                <div
+                    v-else
+                    class="p-8 text-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-sm text-[var(--text-secondary)]"
+                >
+                    No questions or flashcards found in this hosted session.
+                </div>
             </div>
 
             <!-- Stage 4: Result Summary -->
