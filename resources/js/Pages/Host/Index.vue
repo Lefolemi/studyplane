@@ -158,85 +158,85 @@ onMounted(() => fetchHostedSessions());
     <Head title="Hosted Sessions" />
 
     <AuthenticatedLayout>
-        <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+        <div class="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-8 space-y-5 sm:space-y-6">
             <!-- Header -->
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div>
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <div class="min-w-0">
                     <div class="flex items-center gap-2.5">
-                        <Radio class="w-6 h-6 text-[var(--accent-primary)]" />
-                        <h1 class="text-2xl font-bold text-[var(--text-primary)]">Hosted Sessions</h1>
+                        <Radio class="w-5 h-5 sm:w-6 sm:h-6 text-[var(--accent-primary)] shrink-0" />
+                        <h1 class="text-xl sm:text-2xl font-bold text-[var(--text-primary)]">Hosted Sessions</h1>
                     </div>
-                    <p class="text-sm text-[var(--text-secondary)] mt-1">
+                    <p class="text-xs sm:text-sm text-[var(--text-secondary)] mt-1 leading-relaxed">
                         Launch private quiz or flashcard rooms with a 6-character join code, live leaderboard, and CSV gradebook.
                     </p>
                 </div>
 
-                <div class="flex items-center gap-3">
+                <div class="grid grid-cols-1 sm:flex sm:items-center gap-2.5 sm:gap-3 w-full lg:w-auto shrink-0">
                     <Link
                         :href="route('study.join')"
-                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-sm font-medium text-[var(--text-primary)] hover:border-[var(--accent-primary)] transition"
+                        class="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-sm font-medium text-[var(--text-primary)] hover:border-[var(--accent-primary)] transition"
                     >
-                        <ExternalLink class="w-4 h-4" />
+                        <ExternalLink class="w-4 h-4 shrink-0" />
                         Join with Code
                     </Link>
                     <button
                         type="button"
                         @click="openCreateModal"
-                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] text-white text-sm font-semibold shadow-sm hover:opacity-95 transition"
+                        class="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-[var(--accent-primary)] text-white text-sm font-semibold shadow-sm hover:opacity-95 transition"
                     >
-                        <Plus class="w-4 h-4" />
+                        <Plus class="w-4 h-4 shrink-0" />
                         Host New Session
                     </button>
                 </div>
             </div>
 
             <!-- Loading Skeleton -->
-            <div v-if="loading" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div v-if="loading" class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
                 <div v-for="i in 4" :key="i" class="h-44 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] animate-pulse" />
             </div>
 
             <!-- Empty State -->
             <div
                 v-else-if="sessions.length === 0"
-                class="rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)] p-12 text-center space-y-3"
+                class="rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 sm:p-12 text-center space-y-3"
             >
                 <div class="w-12 h-12 rounded-2xl bg-[var(--accent-primary)]/10 text-[var(--accent-primary)] flex items-center justify-center mx-auto">
                     <Radio class="w-6 h-6" />
                 </div>
-                <h2 class="text-lg font-semibold text-[var(--text-primary)]">No hosted sessions yet</h2>
-                <p class="text-sm text-[var(--text-secondary)] max-w-md mx-auto">
+                <h2 class="text-base sm:text-lg font-semibold text-[var(--text-primary)]">No hosted sessions yet</h2>
+                <p class="text-xs sm:text-sm text-[var(--text-secondary)] max-w-md mx-auto leading-relaxed">
                     Host any private or public quiz or flashcard deck. Students join using a 6-character code without needing public marketplace access.
                 </p>
                 <div class="pt-2">
                     <button
                         type="button"
                         @click="openCreateModal"
-                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--accent-primary)] text-white text-sm font-semibold"
+                        class="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-[var(--accent-primary)] text-white text-sm font-semibold"
                     >
-                        <Plus class="w-4 h-4" />
+                        <Plus class="w-4 h-4 shrink-0" />
                         Create Your First Room
                     </button>
                 </div>
             </div>
 
             <!-- Sessions Grid -->
-            <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
                 <div
                     v-for="item in sessions"
                     :key="item.id"
-                    class="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 flex flex-col justify-between gap-4 hover:border-[var(--accent-primary)]/50 transition"
+                    class="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 flex flex-col justify-between gap-4 hover:border-[var(--accent-primary)]/50 transition min-w-0"
                 >
-                    <div class="space-y-3">
-                        <div class="flex items-start justify-between gap-3">
-                            <div>
-                                <div class="flex items-center gap-2 flex-wrap">
+                    <div class="space-y-3 min-w-0">
+                        <div class="flex items-start justify-between gap-2.5 sm:gap-3">
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                                     <span
-                                        class="px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide rounded-full border"
+                                        class="px-2 sm:px-2.5 py-0.5 text-[11px] sm:text-xs font-semibold uppercase tracking-wide rounded-full border"
                                         :class="statusBadgeClass(item.status)"
                                     >
                                         {{ item.status }}
                                     </span>
-                                    <span class="px-2.5 py-0.5 text-xs font-medium rounded-full bg-[var(--bg-primary)] text-[var(--text-secondary)] border border-[var(--border-subtle)] capitalize">
+                                    <span class="px-2 sm:px-2.5 py-0.5 text-[11px] sm:text-xs font-medium rounded-full bg-[var(--bg-primary)] text-[var(--text-secondary)] border border-[var(--border-subtle)] capitalize">
                                         {{ item.mode }} · {{ item.pacing === 'live' ? 'Live Lobby' : 'Self-Paced' }}
                                     </span>
                                 </div>
@@ -250,43 +250,43 @@ onMounted(() => fetchHostedSessions());
                                 type="button"
                                 @click="copyJoinInfo(item.join_code)"
                                 title="Copy join code"
-                                class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] transition"
+                                class="shrink-0 inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 min-h-[38px] rounded-xl bg-[var(--bg-primary)] border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] transition"
                             >
-                                <span class="font-mono text-sm font-bold tracking-widest text-[var(--accent-primary)]">
+                                <span class="font-mono text-xs sm:text-sm font-bold tracking-widest text-[var(--accent-primary)]">
                                     {{ item.join_code }}
                                 </span>
-                                <Check v-if="copiedCode === item.join_code" class="w-3.5 h-3.5 text-emerald-500" />
-                                <Copy v-else class="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+                                <Check v-if="copiedCode === item.join_code" class="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                <Copy v-else class="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" />
                             </button>
                         </div>
 
-                        <div class="flex items-center gap-4 text-xs text-[var(--text-secondary)]">
+                        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[var(--text-secondary)]">
                             <span class="inline-flex items-center gap-1.5">
-                                <Users class="w-3.5 h-3.5" />
+                                <Users class="w-3.5 h-3.5 shrink-0" />
                                 {{ item.participants_count ?? 0 }} joined
                             </span>
                             <span class="inline-flex items-center gap-1.5">
-                                <CheckCircle2 class="w-3.5 h-3.5 text-emerald-500" />
+                                <CheckCircle2 class="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                                 {{ item.completed_count ?? 0 }} completed
                             </span>
                             <span class="inline-flex items-center gap-1.5">
-                                <Eye v-if="item.show_answers_after" class="w-3.5 h-3.5 text-emerald-500" />
-                                <EyeOff v-else class="w-3.5 h-3.5" />
+                                <Eye v-if="item.show_answers_after" class="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                <EyeOff v-else class="w-3.5 h-3.5 shrink-0" />
                                 {{ item.show_answers_after ? 'Answers Shown' : 'Answers Hidden' }}
                             </span>
                         </div>
                     </div>
 
-                    <div class="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between">
+                    <div class="pt-3 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
                         <span class="text-xs text-[var(--text-secondary)]">
                             Created {{ new Date(item.created_at).toLocaleDateString() }}
                         </span>
                         <Link
                             :href="route('host.show', item.id)"
-                            class="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--accent-primary)] hover:underline"
+                            class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[var(--accent-primary)] hover:underline py-1"
                         >
                             Open Room & Leaderboard
-                            <ExternalLink class="w-3.5 h-3.5" />
+                            <ExternalLink class="w-3.5 h-3.5 shrink-0" />
                         </Link>
                     </div>
                 </div>
@@ -318,7 +318,7 @@ onMounted(() => fetchHostedSessions());
                         type="text"
                         required
                         placeholder="e.g., Week 4 Biology Quiz — Section B"
-                        class="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                        class="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3.5 py-2.5 min-h-[42px] text-sm text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
                     />
                     <p v-if="formErrors.title" class="text-xs text-red-500 mt-1">{{ formErrors.title[0] }}</p>
                 </div>
@@ -347,7 +347,7 @@ onMounted(() => fetchHostedSessions());
                             </div>
                         </template>
                         <template #badge="{ item }">
-                            <span class="text-xs uppercase font-semibold px-2 py-0.5 rounded bg-[var(--bg-surface)]">
+                            <span class="text-[11px] sm:text-xs uppercase font-semibold px-2 py-0.5 rounded bg-[var(--bg-surface)]">
                                 {{ item.mode }} · {{ item.entries_count }}
                             </span>
                         </template>
@@ -363,7 +363,7 @@ onMounted(() => fetchHostedSessions());
                         </label>
                         <select
                             v-model="form.pacing"
-                            class="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                            class="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3 py-2.5 min-h-[42px] text-sm text-[var(--text-primary)]"
                         >
                             <option value="self_paced">Self-Paced (Join & Start Immediately)</option>
                             <option value="live">Live Lobby (Wait for Host Start)</option>
@@ -379,39 +379,39 @@ onMounted(() => fetchHostedSessions());
                             type="number"
                             min="1"
                             max="10"
-                            class="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                            class="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] px-3 py-2.5 min-h-[42px] text-sm text-[var(--text-primary)]"
                         />
                     </div>
                 </div>
 
-                <label class="flex items-center justify-between p-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] cursor-pointer">
-                    <div>
+                <label class="flex items-center justify-between gap-3 p-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-primary)] cursor-pointer">
+                    <div class="min-w-0">
                         <div class="text-sm font-medium text-[var(--text-primary)]">Reveal Answer Key After Submission</div>
-                        <div class="text-xs text-[var(--text-secondary)]">
+                        <div class="text-xs text-[var(--text-secondary)] leading-relaxed">
                             Keep off during live exams so early finishers cannot share answers.
                         </div>
                     </div>
                     <input
                         v-model="form.show_answers_after"
                         type="checkbox"
-                        class="rounded border-[var(--border-subtle)] text-[var(--accent-primary)] focus:ring-[var(--accent-primary)]"
+                        class="w-4 h-4 shrink-0 rounded border-[var(--border-subtle)] text-[var(--accent-primary)] focus:ring-[var(--accent-primary)]"
                     />
                 </label>
 
-                <div class="flex justify-end gap-2 pt-2">
+                <div class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2">
                     <button
                         type="button"
                         @click="showCreateModal = false"
-                        class="px-4 py-2 rounded-xl border border-[var(--border-subtle)] text-sm font-medium text-[var(--text-secondary)]"
+                        class="w-full sm:w-auto justify-center px-4 py-2.5 min-h-[42px] rounded-xl border border-[var(--border-subtle)] text-sm font-medium text-[var(--text-secondary)]"
                     >
                         Cancel
                     </button>
                     <button
                         type="submit"
                         :disabled="creating || form.deck_ids.length === 0"
-                        class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--accent-primary)] text-white text-sm font-semibold disabled:opacity-50"
+                        class="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-[var(--accent-primary)] text-white text-sm font-semibold disabled:opacity-50"
                     >
-                        <Sparkles class="w-4 h-4" />
+                        <Sparkles class="w-4 h-4 shrink-0" />
                         {{ creating ? 'Creating...' : 'Generate Join Code' }}
                     </button>
                 </div>

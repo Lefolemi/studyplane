@@ -5,7 +5,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import DataFilterBar from '@/Components/DataFilterBar.vue';
 import PaginationBar from '@/Components/PaginationBar.vue';
 import ConfirmModal from '@/Components/ConfirmModal.vue';
-import { Plus, Pin, Trash2, FolderPlus, Tag } from 'lucide-vue-next';
+import { Plus, Pin, Trash2, FolderPlus, Tag, Play } from 'lucide-vue-next';
 
 const props = defineProps({
     decks: Array,
@@ -299,46 +299,126 @@ const promptDeleteMark = (mark) => {
 
 <template>
     <AuthenticatedLayout>
-        <div class="space-y-6">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <h1 class="text-xl font-bold">My Decks ({{ decks.length }})</h1>
-                <Link :href="route('editor.create')" class="px-4 py-2 rounded text-sm font-semibold flex items-center gap-1.5 min-h-[44px]" style="background: var(--accent-primary); color: var(--accent-text);">
-                    <Plus class="w-4 h-4" /> New Deck
+        <div class="max-w-6xl mx-auto space-y-5 sm:space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <h1 class="text-xl sm:text-2xl font-bold">My Decks ({{ decks.length }})</h1>
+                <Link
+                    :href="route('editor.create')"
+                    class="w-full sm:w-auto justify-center px-4 py-2.5 rounded-lg text-sm font-semibold flex items-center gap-1.5 min-h-[42px]"
+                    style="background: var(--accent-primary); color: var(--accent-text);"
+                >
+                    <Plus class="w-4 h-4 shrink-0" /> New Deck
                 </Link>
             </div>
 
             <!-- Folders & Custom Marks Quick Bar -->
-            <div class="grid md:grid-cols-2 gap-4">
-                <div class="p-3 border rounded space-y-2" style="background: var(--bg-surface); border-color: var(--border-color);">
-                    <div class="text-xs font-bold flex items-center gap-1"><FolderPlus class="w-3.5 h-3.5" /> Folders</div>
-                    <form @submit.prevent="createFolder" class="flex gap-2">
-                        <input v-model="folderForm.name" type="text" placeholder="New folder name" class="flex-1 px-2 py-1 border rounded text-xs" style="background: var(--bg-primary); border-color: var(--border-color);" />
-                        <input v-model="folderForm.color" type="color" class="w-8 h-7 border rounded" />
-                        <button type="submit" class="px-2.5 py-1 border rounded text-xs">Add</button>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+                <div class="p-3.5 sm:p-4 border rounded-lg space-y-2.5 min-w-0" style="background: var(--bg-surface); border-color: var(--border-color);">
+                    <div class="text-xs font-bold flex items-center gap-1.5"><FolderPlus class="w-3.5 h-3.5 shrink-0" /> Folders</div>
+                    <form @submit.prevent="createFolder" class="flex items-center gap-2">
+                        <input
+                            v-model="folderForm.name"
+                            type="text"
+                            placeholder="New folder name"
+                            class="flex-1 min-w-0 px-2.5 py-2 min-h-[40px] border rounded text-xs"
+                            style="background: var(--bg-primary); border-color: var(--border-color);"
+                        />
+                        <input v-model="folderForm.color" type="color" aria-label="Folder color" class="w-10 h-10 p-0.5 border rounded shrink-0 cursor-pointer" />
+                        <button type="submit" class="px-3.5 py-2 min-h-[40px] border rounded text-xs font-semibold shrink-0">Add</button>
                     </form>
                     <div class="flex flex-wrap gap-1.5 text-xs">
-                        <button type="button" @click="setFilter('folder_id', '')" :class="!filterValues.folder_id ? 'font-bold underline' : ''" class="px-2 py-1 border rounded">All</button>
-                        <button type="button" @click="setFilter('folder_id', 'unfiled')" :class="filterValues.folder_id === 'unfiled' ? 'font-bold underline' : ''" class="px-2 py-1 border rounded">Unfiled</button>
-                        <span v-for="f in folders" :key="f.id" class="inline-flex items-center gap-1 px-2 py-1 border rounded">
-                            <button type="button" @click="setFilter('folder_id', f.id)" :class="filterValues.folder_id === String(f.id) ? 'font-bold underline' : ''">{{ f.name }}</button>
-                            <button type="button" @click="promptDeleteFolder(f)" class="text-red-500 ml-1" title="Delete folder">x</button>
+                        <button
+                            type="button"
+                            @click="setFilter('folder_id', '')"
+                            :class="!filterValues.folder_id ? 'font-bold underline' : ''"
+                            class="px-2.5 py-1.5 min-h-[34px] border rounded"
+                            style="border-color: var(--border-color);"
+                        >
+                            All
+                        </button>
+                        <button
+                            type="button"
+                            @click="setFilter('folder_id', 'unfiled')"
+                            :class="filterValues.folder_id === 'unfiled' ? 'font-bold underline' : ''"
+                            class="px-2.5 py-1.5 min-h-[34px] border rounded"
+                            style="border-color: var(--border-color);"
+                        >
+                            Unfiled
+                        </button>
+                        <span
+                            v-for="f in folders"
+                            :key="f.id"
+                            class="inline-flex items-center border rounded min-h-[34px] max-w-full overflow-hidden"
+                            style="border-color: var(--border-color);"
+                        >
+                            <button
+                                type="button"
+                                @click="setFilter('folder_id', f.id)"
+                                :class="filterValues.folder_id === String(f.id) ? 'font-bold underline' : ''"
+                                class="px-2.5 py-1.5 truncate"
+                            >
+                                {{ f.name }}
+                            </button>
+                            <button
+                                type="button"
+                                @click="promptDeleteFolder(f)"
+                                class="text-red-500 px-2 py-1.5 border-l hover:opacity-80 shrink-0"
+                                style="border-color: var(--border-color);"
+                                title="Delete folder"
+                            >
+                                &times;
+                            </button>
                         </span>
                     </div>
                 </div>
 
-                <div class="p-3 border rounded space-y-2" style="background: var(--bg-surface); border-color: var(--border-color);">
-                    <div class="text-xs font-bold flex items-center gap-1"><Tag class="w-3.5 h-3.5" /> Persistent Marks ({{ marks().length }}/15)</div>
-                    <form @submit.prevent="createMark" class="flex gap-2">
-                        <input v-model="markForm.name" type="text" placeholder="New mark (e.g. Exam Trap)" class="flex-1 px-2 py-1 border rounded text-xs" style="background: var(--bg-primary); border-color: var(--border-color);" />
-                        <input v-model="markForm.color" type="color" class="w-8 h-7 border rounded" />
-                        <button type="submit" class="px-2.5 py-1 border rounded text-xs">Add</button>
+                <div class="p-3.5 sm:p-4 border rounded-lg space-y-2.5 min-w-0" style="background: var(--bg-surface); border-color: var(--border-color);">
+                    <div class="text-xs font-bold flex items-center gap-1.5"><Tag class="w-3.5 h-3.5 shrink-0" /> Persistent Marks ({{ marks().length }}/15)</div>
+                    <form @submit.prevent="createMark" class="flex items-center gap-2">
+                        <input
+                            v-model="markForm.name"
+                            type="text"
+                            placeholder="New mark (e.g. Exam Trap)"
+                            class="flex-1 min-w-0 px-2.5 py-2 min-h-[40px] border rounded text-xs"
+                            style="background: var(--bg-primary); border-color: var(--border-color);"
+                        />
+                        <input v-model="markForm.color" type="color" aria-label="Mark color" class="w-10 h-10 p-0.5 border rounded shrink-0 cursor-pointer" />
+                        <button type="submit" class="px-3.5 py-2 min-h-[40px] border rounded text-xs font-semibold shrink-0">Add</button>
                     </form>
                     <div class="flex flex-wrap gap-1.5 text-xs">
-                        <button type="button" @click="setFilter('mark_id', '')" :class="!filterValues.mark_id ? 'font-bold underline' : ''" class="px-2 py-1 border rounded">All Marks</button>
-                        <span v-for="m in marks()" :key="m.id" class="inline-flex items-center gap-1 px-2 py-1 border rounded">
-                            <span class="w-2.5 h-2.5 rounded-full" :style="{ backgroundColor: m.color }" />
-                            <button type="button" @click="setFilter('mark_id', m.id)" :class="filterValues.mark_id === String(m.id) ? 'font-bold underline' : ''">{{ m.name }}</button>
-                            <button type="button" @click="promptDeleteMark(m)" class="text-red-500 ml-1" title="Delete mark">x</button>
+                        <button
+                            type="button"
+                            @click="setFilter('mark_id', '')"
+                            :class="!filterValues.mark_id ? 'font-bold underline' : ''"
+                            class="px-2.5 py-1.5 min-h-[34px] border rounded"
+                            style="border-color: var(--border-color);"
+                        >
+                            All Marks
+                        </button>
+                        <span
+                            v-for="m in marks()"
+                            :key="m.id"
+                            class="inline-flex items-center border rounded min-h-[34px] max-w-full overflow-hidden"
+                            style="border-color: var(--border-color);"
+                        >
+                            <button
+                                type="button"
+                                @click="setFilter('mark_id', m.id)"
+                                :class="filterValues.mark_id === String(m.id) ? 'font-bold underline' : ''"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-1.5 truncate"
+                            >
+                                <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ backgroundColor: m.color }" />
+                                <span class="truncate">{{ m.name }}</span>
+                            </button>
+                            <button
+                                type="button"
+                                @click="promptDeleteMark(m)"
+                                class="text-red-500 px-2 py-1.5 border-l hover:opacity-80 shrink-0"
+                                style="border-color: var(--border-color);"
+                                title="Delete mark"
+                            >
+                                &times;
+                            </button>
                         </span>
                     </div>
                 </div>
@@ -359,40 +439,50 @@ const promptDeleteMark = (mark) => {
             />
 
             <!-- Empty Library State -->
-            <div v-if="!decks.length" class="p-8 border rounded text-center space-y-3" style="background: var(--bg-surface); border-color: var(--border-color);">
+            <div v-if="!decks.length" class="p-8 border rounded-lg text-center space-y-3" style="background: var(--bg-surface); border-color: var(--border-color);">
                 <p class="text-sm opacity-75">You haven't created or forked any decks yet.</p>
-                <Link :href="route('editor.create')" class="px-4 py-2 rounded text-xs font-semibold inline-flex items-center gap-1.5" style="background: var(--accent-primary); color: var(--accent-text);">
-                    <Plus class="w-4 h-4" /> Create Your First Deck
+                <Link :href="route('editor.create')" class="w-full sm:w-auto justify-center px-4 py-2.5 min-h-[42px] rounded text-xs font-semibold inline-flex items-center gap-1.5" style="background: var(--accent-primary); color: var(--accent-text);">
+                    <Plus class="w-4 h-4 shrink-0" /> Create Your First Deck
                 </Link>
             </div>
 
             <!-- Empty Filter Result State -->
-            <div v-else-if="!filteredDecks.length" class="p-6 border rounded text-center space-y-2" style="background: var(--bg-surface); border-color: var(--border-color);">
+            <div v-else-if="!filteredDecks.length" class="p-6 border rounded-lg text-center space-y-2.5" style="background: var(--bg-surface); border-color: var(--border-color);">
                 <p class="text-sm opacity-75">No decks match your current search or filter criteria.</p>
-                <button type="button" @click="resetFilters" class="px-3 py-1.5 border rounded text-xs font-medium">
+                <button type="button" @click="resetFilters" class="px-4 py-2 min-h-[40px] border rounded text-xs font-medium" style="border-color: var(--border-color);">
                     Clear Filters
                 </button>
             </div>
 
             <!-- Paginated Deck Grid -->
-            <div v-else class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <div v-for="d in paginatedDecks" :key="d.id" class="p-4 border rounded flex flex-col justify-between gap-3" style="background: var(--bg-surface); border-color: var(--border-color);">
-                    <div>
-                        <div class="flex items-center justify-between text-xs opacity-75 mb-1">
-                            <span class="uppercase font-bold">{{ d.mode }} · {{ d.visibility }}</span>
-                            <button type="button" @click="router.patch(route('decks.pin', d.id), {}, { preserveScroll: true })" :title="d.is_pinned ? 'Unpin' : 'Pin'">
+            <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+                <div v-for="d in paginatedDecks" :key="d.id" class="p-4 border rounded-lg flex flex-col justify-between gap-3 min-w-0" style="background: var(--bg-surface); border-color: var(--border-color);">
+                    <div class="min-w-0">
+                        <div class="flex items-center justify-between gap-2 text-xs opacity-75 mb-1">
+                            <span class="uppercase font-bold truncate">{{ d.mode }} · {{ d.visibility }}</span>
+                            <button
+                                type="button"
+                                @click="router.patch(route('decks.pin', d.id), {}, { preserveScroll: true })"
+                                :title="d.is_pinned ? 'Unpin' : 'Pin'"
+                                class="p-1.5 -m-1.5 shrink-0"
+                            >
                                 <Pin class="w-4 h-4" :class="d.is_pinned ? 'fill-current' : 'opacity-40'" />
                             </button>
                         </div>
-                        <Link :href="route('decks.show', d.id)" class="font-bold hover:underline block">{{ d.title }}</Link>
+                        <Link :href="route('decks.show', d.id)" class="font-bold hover:underline block line-clamp-2 break-words">{{ d.title }}</Link>
                         <div class="text-xs opacity-75 mt-1">{{ d.entries_count }} entries · Mastery {{ d.mastery_percent }}% · Due {{ d.due_count }}</div>
-                        <div v-if="d.folder" class="text-xs mt-1">Folder: {{ d.folder.name }}</div>
+                        <div v-if="d.folder" class="text-xs mt-1 truncate opacity-80">Folder: {{ d.folder.name }}</div>
                     </div>
 
-                    <div class="flex items-center justify-between pt-2 border-t text-xs" style="border-color: var(--border-color);">
-                        <Link :href="route('editor.edit', d.id)" class="underline">Edit</Link>
-                        <button type="button" @click="promptDeleteDeck(d)" class="text-red-500 flex items-center gap-1">
-                            <Trash2 class="w-3.5 h-3.5" /> Delete
+                    <div class="flex items-center justify-between gap-3 pt-2.5 border-t text-xs" style="border-color: var(--border-color);">
+                        <div class="flex items-center gap-3">
+                            <Link :href="route('study.session', { decks: d.id })" class="font-semibold underline inline-flex items-center gap-1 py-1">
+                                <Play class="w-3 h-3 shrink-0" /> Study
+                            </Link>
+                            <Link :href="route('editor.edit', d.id)" class="underline py-1">Edit</Link>
+                        </div>
+                        <button type="button" @click="promptDeleteDeck(d)" class="text-red-500 flex items-center gap-1 py-1 shrink-0">
+                            <Trash2 class="w-3.5 h-3.5 shrink-0" /> Delete
                         </button>
                     </div>
                 </div>

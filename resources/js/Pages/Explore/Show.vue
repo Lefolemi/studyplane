@@ -236,60 +236,64 @@ onMounted(fetchDeckDetails);
 
 <template>
     <AuthenticatedLayout>
-        <div class="max-w-4xl mx-auto space-y-6">
+        <div class="max-w-4xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5 sm:space-y-6">
             <div class="flex items-center justify-between">
-                <Link :href="route('explore.index')" class="text-xs font-semibold flex items-center gap-1.5 opacity-80 hover:opacity-100">
-                    <ArrowLeft class="w-4 h-4" /> Back to Marketplace
+                <Link :href="route('explore.index')" class="text-xs font-semibold inline-flex items-center gap-1.5 opacity-80 hover:opacity-100 py-1">
+                    <ArrowLeft class="w-4 h-4 shrink-0" /> Back to Marketplace
                 </Link>
             </div>
 
-            <div v-if="statusBanner" class="p-3 border rounded text-xs font-semibold flex items-center justify-between" style="background: var(--bg-surface); border-color: var(--accent-primary);">
-                <span>{{ statusBanner }}</span>
-                <button type="button" @click="statusBanner = ''" class="underline ml-4">Dismiss</button>
+            <div
+                v-if="statusBanner"
+                class="p-3.5 border rounded-lg text-xs font-semibold flex items-start sm:items-center justify-between gap-3"
+                style="background: var(--bg-surface); border-color: var(--accent-primary);"
+            >
+                <span class="break-words">{{ statusBanner }}</span>
+                <button type="button" @click="statusBanner = ''" class="underline shrink-0">Dismiss</button>
             </div>
 
-            <div v-if="loading" class="p-10 border rounded-lg text-center text-sm opacity-70" style="background: var(--bg-surface); border-color: var(--border-color);">
+            <div v-if="loading" class="p-8 sm:p-10 border rounded-lg text-center text-sm opacity-70" style="background: var(--bg-surface); border-color: var(--border-color);">
                 Loading community deck...
             </div>
 
             <template v-else-if="deck">
                 <!-- Deck Header Card -->
-                <section class="p-6 border rounded-lg space-y-4" style="background: var(--bg-surface); border-color: var(--border-color);">
-                    <div class="flex flex-wrap items-start justify-between gap-4">
-                        <div class="space-y-1.5">
-                            <div class="text-xs uppercase opacity-75">
+                <section class="p-4 sm:p-6 border rounded-lg space-y-4 min-w-0" style="background: var(--bg-surface); border-color: var(--border-color);">
+                    <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                        <div class="space-y-1.5 min-w-0">
+                            <div class="text-[11px] sm:text-xs uppercase opacity-75">
                                 {{ deck.mode }} · {{ formatCategoryLabel(deck.category) }} · {{ allEntries.length || deck.entries_count || 0 }} items
                             </div>
-                            <h1 class="text-2xl font-bold">{{ deck.title }}</h1>
-                            <div class="flex items-center gap-2 text-xs opacity-80 pt-0.5">
-                                <UserAvatar :user="deck.user" size="xs" />
-                                <span>Published by <strong>@{{ deck.user?.username || deck.user?.name || 'student' }}</strong></span>
+                            <h1 class="text-xl sm:text-2xl font-bold break-words">{{ deck.title }}</h1>
+                            <div class="flex items-center gap-2 text-xs opacity-80 pt-0.5 min-w-0">
+                                <UserAvatar :user="deck.user" size="xs" class="shrink-0" />
+                                <span class="truncate">Published by <strong>@{{ deck.user?.username || deck.user?.name || 'student' }}</strong></span>
                             </div>
                         </div>
 
-                        <div class="flex flex-wrap items-center gap-2">
+                        <div class="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto shrink-0">
                             <Link
                                 :href="route('study.session', { decks: deck.id })"
-                                class="px-3.5 py-2 border rounded text-xs font-semibold flex items-center gap-1.5"
+                                class="w-full sm:w-auto justify-center px-4 py-2.5 min-h-[42px] border rounded-lg text-xs font-semibold flex items-center gap-1.5"
                                 style="border-color: var(--border-color);"
                             >
-                                <Play class="w-3.5 h-3.5" /> Practice Now
+                                <Play class="w-3.5 h-3.5 shrink-0" /> Practice Now
                             </Link>
 
                             <button
                                 type="button"
                                 @click="promptClone"
                                 :disabled="cloning"
-                                class="px-4 py-2 rounded text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+                                class="w-full sm:w-auto justify-center px-4 py-2.5 min-h-[42px] rounded-lg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
                                 style="background: var(--accent-primary); color: var(--accent-text);"
                             >
-                                <Copy class="w-3.5 h-3.5" />
+                                <Copy class="w-3.5 h-3.5 shrink-0" />
                                 {{ cloning ? 'Cloning...' : `Clone Deck (${deck.saves_count ?? 0})` }}
                             </button>
                         </div>
                     </div>
 
-                    <p v-if="deck.description" class="text-sm opacity-85">{{ deck.description }}</p>
+                    <p v-if="deck.description" class="text-xs sm:text-sm opacity-85 leading-relaxed break-words">{{ deck.description }}</p>
 
                     <div v-if="deck.tags?.length" class="flex flex-wrap gap-1.5">
                         <span
@@ -303,36 +307,36 @@ onMounted(fetchDeckDetails);
                     </div>
 
                     <!-- Vote & Report Actions -->
-                    <div class="pt-4 border-t flex flex-wrap items-center justify-between gap-3" style="border-color: var(--border-color);">
+                    <div class="pt-4 border-t flex flex-wrap items-center justify-between gap-2.5" style="border-color: var(--border-color);">
                         <div class="flex items-center gap-2">
                             <button
                                 type="button"
                                 @click="handleVote('like')"
                                 :disabled="voting"
-                                class="px-3 py-1.5 border rounded text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50"
+                                class="px-3.5 py-2 min-h-[38px] border rounded-lg text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50"
                                 :style="userVote === 1 ? 'border-color: var(--accent-primary); background: var(--bg-subtle);' : 'border-color: var(--border-color);'"
                             >
-                                <ThumbsUp class="w-3.5 h-3.5" /> {{ deck.likes_count ?? 0 }}
+                                <ThumbsUp class="w-3.5 h-3.5 shrink-0" /> {{ deck.likes_count ?? 0 }}
                             </button>
 
                             <button
                                 type="button"
                                 @click="handleVote('dislike')"
                                 :disabled="voting"
-                                class="px-3 py-1.5 border rounded text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50"
+                                class="px-3.5 py-2 min-h-[38px] border rounded-lg text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50"
                                 :style="userVote === -1 ? 'border-color: var(--accent-primary); background: var(--bg-subtle);' : 'border-color: var(--border-color);'"
                             >
-                                <ThumbsDown class="w-3.5 h-3.5" /> {{ deck.dislikes_count ?? 0 }}
+                                <ThumbsDown class="w-3.5 h-3.5 shrink-0" /> {{ deck.dislikes_count ?? 0 }}
                             </button>
                         </div>
 
                         <button
                             type="button"
                             @click="openReportModal('deck', deck.id, deck.title)"
-                            class="px-3 py-1.5 border rounded text-xs opacity-75 hover:opacity-100 flex items-center gap-1.5"
+                            class="px-3.5 py-2 min-h-[38px] border rounded-lg text-xs opacity-75 hover:opacity-100 flex items-center gap-1.5"
                             style="border-color: var(--border-color);"
                         >
-                            <Flag class="w-3.5 h-3.5" /> Report Deck
+                            <Flag class="w-3.5 h-3.5 shrink-0" /> Report Deck
                         </button>
                     </div>
                 </section>
@@ -340,7 +344,7 @@ onMounted(fetchDeckDetails);
                 <!-- Entries Preview -->
                 <section class="space-y-3">
                     <div class="flex items-center justify-between">
-                        <h2 class="text-sm font-bold uppercase opacity-75">
+                        <h2 class="text-xs sm:text-sm font-bold uppercase opacity-75">
                             Deck Contents Preview ({{ allEntries.length }})
                         </h2>
                     </div>
@@ -348,18 +352,18 @@ onMounted(fetchDeckDetails);
                     <div
                         v-for="(entry, idx) in paginatedEntries"
                         :key="entry.id"
-                        class="p-4 border rounded-lg space-y-2"
+                        class="p-4 border rounded-lg space-y-2 min-w-0"
                         style="background: var(--bg-surface); border-color: var(--border-color);"
                     >
                         <div class="text-[11px] font-bold uppercase opacity-65">
                             Item {{ (entriesPage - 1) * entriesPerPage + idx + 1 }} · {{ entry.entry_type }}
                         </div>
-                        <div class="text-sm font-medium whitespace-pre-line">{{ entry.prompt }}</div>
-                        <div v-if="entry.back_content" class="text-sm opacity-80 border-t pt-2 whitespace-pre-line" style="border-color: var(--border-color);">
+                        <div class="text-sm font-medium whitespace-pre-line break-words">{{ entry.prompt }}</div>
+                        <div v-if="entry.back_content" class="text-sm opacity-80 border-t pt-2 whitespace-pre-line break-words" style="border-color: var(--border-color);">
                             {{ entry.back_content }}
                         </div>
                         <div v-if="entry.options?.length" class="text-xs space-y-1 opacity-80 pt-1">
-                            <div v-for="(opt, i) in entry.options" :key="i">• {{ opt }}</div>
+                            <div v-for="(opt, i) in entry.options" :key="i" class="break-words">• {{ opt }}</div>
                         </div>
                     </div>
 
@@ -375,17 +379,17 @@ onMounted(fetchDeckDetails);
                 </section>
 
                 <!-- Comments Thread -->
-                <section class="p-6 border rounded-lg space-y-4" style="background: var(--bg-surface); border-color: var(--border-color);">
-                    <h2 class="text-sm font-bold uppercase opacity-75 flex items-center gap-2">
-                        <MessageSquare class="w-4 h-4" /> Discussion ({{ comments.length }})
+                <section class="p-4 sm:p-6 border rounded-lg space-y-4 min-w-0" style="background: var(--bg-surface); border-color: var(--border-color);">
+                    <h2 class="text-xs sm:text-sm font-bold uppercase opacity-75 flex items-center gap-2">
+                        <MessageSquare class="w-4 h-4 shrink-0" /> Discussion ({{ comments.length }})
                     </h2>
 
-                    <form v-if="user?.is_verified || user?.email_verified_at" @submit.prevent="submitComment" class="space-y-2">
+                    <form v-if="user?.is_verified || user?.email_verified_at" @submit.prevent="submitComment" class="space-y-2.5">
                         <textarea
                             v-model="newComment"
                             rows="2"
                             placeholder="Share feedback, study tips, or errata..."
-                            class="w-full p-3 text-sm border rounded"
+                            class="w-full p-3 text-sm border rounded-lg"
                             style="background: var(--bg-primary); border-color: var(--border-color); color: var(--text-primary);"
                         />
                         <div v-if="commentError" class="text-xs text-red-500">{{ commentError }}</div>
@@ -393,10 +397,10 @@ onMounted(fetchDeckDetails);
                             <button
                                 type="submit"
                                 :disabled="postingComment || !newComment.trim()"
-                                class="px-4 py-2 rounded text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+                                class="w-full sm:w-auto justify-center px-4 py-2.5 sm:py-2 min-h-[40px] rounded-lg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
                                 style="background: var(--accent-primary); color: var(--accent-text);"
                             >
-                                <Send class="w-3.5 h-3.5" /> {{ postingComment ? 'Posting...' : 'Post Comment' }}
+                                <Send class="w-3.5 h-3.5 shrink-0" /> {{ postingComment ? 'Posting...' : 'Post Comment' }}
                             </button>
                         </div>
                     </form>
@@ -409,36 +413,36 @@ onMounted(fetchDeckDetails);
                     </div>
 
                     <div v-else class="divide-y" style="border-color: var(--border-color);">
-                        <div v-for="c in paginatedComments" :key="c.id" class="py-3 flex items-start justify-between gap-3">
+                        <div v-for="c in paginatedComments" :key="c.id" class="py-3.5 flex items-start justify-between gap-3">
                             <div class="flex items-start gap-2.5 min-w-0">
-                                <UserAvatar :user="c.user" size="xs" class="mt-0.5" />
+                                <UserAvatar :user="c.user" size="xs" class="mt-0.5 shrink-0" />
                                 <div class="space-y-1 min-w-0">
-                                    <div class="text-xs font-semibold">
-                                        @{{ c.user?.username || c.user?.name || 'student' }}
-                                        <span class="font-normal opacity-60 ml-2">{{ c.created_at ? new Date(c.created_at).toLocaleDateString() : '' }}</span>
+                                    <div class="text-xs font-semibold flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                        <span class="truncate">@{{ c.user?.username || c.user?.name || 'student' }}</span>
+                                        <span class="font-normal opacity-60">{{ c.created_at ? new Date(c.created_at).toLocaleDateString() : '' }}</span>
                                     </div>
                                     <p class="text-sm opacity-90 whitespace-pre-line break-words">{{ c.body ?? c.content }}</p>
                                 </div>
                             </div>
 
-                            <div class="flex items-center gap-2 shrink-0">
+                            <div class="flex items-center gap-1 shrink-0">
                                 <button
                                     v-if="user && (user.id === c.user_id || user.tier === 3 || user.role === 'admin')"
                                     type="button"
                                     @click="commentToDelete = c"
-                                    class="p-1.5 text-red-500 hover:opacity-80"
+                                    class="p-2 text-red-500 hover:opacity-80"
                                     title="Delete comment"
                                 >
-                                    <Trash2 class="w-3.5 h-3.5" />
+                                    <Trash2 class="w-4 h-4" />
                                 </button>
                                 <button
                                     v-else-if="user?.is_verified || user?.email_verified_at"
                                     type="button"
                                     @click="openReportModal('comment', c.id, 'Comment')"
-                                    class="p-1.5 opacity-60 hover:opacity-100"
+                                    class="p-2 opacity-60 hover:opacity-100"
                                     title="Report comment"
                                 >
-                                    <Flag class="w-3.5 h-3.5" />
+                                    <Flag class="w-4 h-4" />
                                 </button>
                             </div>
                         </div>
@@ -497,7 +501,7 @@ onMounted(fetchDeckDetails);
                         <label class="text-xs font-semibold uppercase opacity-75">Reason</label>
                         <select
                             v-model="reportReason"
-                            class="w-full px-3 py-2 text-sm border rounded"
+                            class="w-full px-3 py-2.5 text-sm border rounded"
                             style="background: var(--bg-primary); border-color: var(--border-color); color: var(--text-primary);"
                         >
                             <option value="spam">Spam or misleading content</option>
@@ -525,7 +529,7 @@ onMounted(fetchDeckDetails);
                         type="button"
                         @click="reportTarget = null"
                         :disabled="reporting"
-                        class="px-4 py-2 border rounded text-xs font-medium"
+                        class="w-full sm:w-auto px-4 py-2.5 sm:py-2 border rounded text-xs font-medium text-center"
                         style="border-color: var(--border-color); background: var(--bg-surface);"
                     >
                         Cancel
@@ -534,7 +538,7 @@ onMounted(fetchDeckDetails);
                         type="button"
                         @click="submitReport"
                         :disabled="reporting"
-                        class="px-4 py-2 rounded text-xs font-semibold disabled:opacity-50"
+                        class="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded text-xs font-semibold text-center disabled:opacity-50"
                         style="background: var(--accent-primary); color: var(--accent-text);"
                     >
                         {{ reporting ? 'Submitting...' : 'Submit Report' }}

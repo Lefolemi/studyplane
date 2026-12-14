@@ -262,83 +262,83 @@ onMounted(fetchStatistics);
 
 <template>
     <AuthenticatedLayout>
-        <div class="max-w-6xl mx-auto space-y-6">
+        <div class="max-w-6xl mx-auto space-y-5 sm:space-y-6">
             <!-- Page Header -->
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h1 class="text-2xl font-bold flex items-center gap-2">
-                        <BarChart3 class="w-6 h-6" /> Study Analytics &amp; Telemetry
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <h1 class="text-xl sm:text-2xl font-bold flex items-center gap-2">
+                        <BarChart3 class="w-5 h-5 sm:w-6 sm:h-6 shrink-0" /> Study Analytics &amp; Telemetry
                     </h1>
-                    <p class="text-xs opacity-75 mt-1">
+                    <p class="text-xs opacity-75 mt-1 leading-relaxed">
                         Track your daily consistency, quiz accuracy, and per-deck mastery progression ({{ overview.timezone }}).
                     </p>
                 </div>
 
                 <Link
                     :href="route('study.session')"
-                    class="px-4 py-2 rounded text-xs font-semibold flex items-center gap-1.5"
+                    class="w-full sm:w-auto justify-center px-4 py-2.5 sm:py-2 min-h-[42px] rounded-lg text-xs font-semibold flex items-center gap-1.5 shrink-0"
                     style="background: var(--accent-primary); color: var(--accent-text);"
                 >
-                    <Play class="w-3.5 h-3.5" /> Start Study Session
+                    <Play class="w-3.5 h-3.5 shrink-0" /> Start Study Session
                 </Link>
             </div>
 
-            <div v-if="loading" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div v-if="loading" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 <div v-for="n in 4" :key="n" class="h-28 border rounded-lg animate-pulse" style="background: var(--bg-surface); border-color: var(--border-color);" />
             </div>
 
             <template v-else>
                 <!-- KPI Summary Cards -->
-                <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div class="p-4 border rounded-lg space-y-1.5" style="background: var(--bg-surface); border-color: var(--border-color);">
-                        <div class="flex items-center justify-between text-xs opacity-75">
-                            <span>Current Streak</span>
-                            <Flame class="w-4 h-4 text-orange-500" />
+                <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    <div class="p-3.5 sm:p-4 border rounded-lg space-y-1.5 min-w-0" style="background: var(--bg-surface); border-color: var(--border-color);">
+                        <div class="flex items-center justify-between gap-1 text-xs opacity-75">
+                            <span class="truncate">Current Streak</span>
+                            <Flame class="w-4 h-4 text-orange-500 shrink-0" />
                         </div>
-                        <div class="text-2xl font-extrabold">{{ overview.current_streak }} Days</div>
-                        <div class="text-[11px] opacity-70">
-                            Last studied: {{ overview.last_studied_date || 'Never' }}
-                        </div>
-                    </div>
-
-                    <div class="p-4 border rounded-lg space-y-1.5" style="background: var(--bg-surface); border-color: var(--border-color);">
-                        <div class="flex items-center justify-between text-xs opacity-75">
-                            <span>Longest Streak</span>
-                            <Trophy class="w-4 h-4 text-amber-500" />
-                        </div>
-                        <div class="text-2xl font-extrabold">{{ overview.longest_streak }} Days</div>
-                        <div class="text-[11px] opacity-70">
-                            {{ activeDaysCount }} active days in past year
+                        <div class="text-xl sm:text-2xl font-extrabold">{{ overview.current_streak }} Days</div>
+                        <div class="text-[11px] opacity-70 truncate">
+                            Last: {{ overview.last_studied_date || 'Never' }}
                         </div>
                     </div>
 
-                    <div class="p-4 border rounded-lg space-y-1.5" style="background: var(--bg-surface); border-color: var(--border-color);">
-                        <div class="flex items-center justify-between text-xs opacity-75">
-                            <span>Quiz Accuracy</span>
-                            <Target class="w-4 h-4 text-emerald-500" />
+                    <div class="p-3.5 sm:p-4 border rounded-lg space-y-1.5 min-w-0" style="background: var(--bg-surface); border-color: var(--border-color);">
+                        <div class="flex items-center justify-between gap-1 text-xs opacity-75">
+                            <span class="truncate">Longest Streak</span>
+                            <Trophy class="w-4 h-4 text-amber-500 shrink-0" />
                         </div>
-                        <div class="text-2xl font-extrabold">{{ overview.quiz_accuracy_percent }}%</div>
-                        <div class="text-[11px] opacity-70">
-                            {{ overview.total_quiz_correct }} / {{ overview.total_quiz_answered }} questions correct
+                        <div class="text-xl sm:text-2xl font-extrabold">{{ overview.longest_streak }} Days</div>
+                        <div class="text-[11px] opacity-70 truncate">
+                            {{ activeDaysCount }} active days (1y)
                         </div>
                     </div>
 
-                    <div class="p-4 border rounded-lg space-y-1.5" style="background: var(--bg-surface); border-color: var(--border-color);">
-                        <div class="flex items-center justify-between text-xs opacity-75">
-                            <span>Total Focus Time</span>
-                            <Clock class="w-4 h-4 text-sky-500" />
+                    <div class="p-3.5 sm:p-4 border rounded-lg space-y-1.5 min-w-0" style="background: var(--bg-surface); border-color: var(--border-color);">
+                        <div class="flex items-center justify-between gap-1 text-xs opacity-75">
+                            <span class="truncate">Quiz Accuracy</span>
+                            <Target class="w-4 h-4 text-emerald-500 shrink-0" />
                         </div>
-                        <div class="text-2xl font-extrabold">{{ formattedStudyTime }}</div>
-                        <div class="text-[11px] opacity-70">
-                            Across all flashcard &amp; quiz sessions
+                        <div class="text-xl sm:text-2xl font-extrabold">{{ overview.quiz_accuracy_percent }}%</div>
+                        <div class="text-[11px] opacity-70 truncate">
+                            {{ overview.total_quiz_correct }} / {{ overview.total_quiz_answered }} correct
+                        </div>
+                    </div>
+
+                    <div class="p-3.5 sm:p-4 border rounded-lg space-y-1.5 min-w-0" style="background: var(--bg-surface); border-color: var(--border-color);">
+                        <div class="flex items-center justify-between gap-1 text-xs opacity-75">
+                            <span class="truncate">Total Focus Time</span>
+                            <Clock class="w-4 h-4 text-sky-500 shrink-0" />
+                        </div>
+                        <div class="text-xl sm:text-2xl font-extrabold">{{ formattedStudyTime }}</div>
+                        <div class="text-[11px] opacity-70 truncate">
+                            Flashcard &amp; quiz time
                         </div>
                     </div>
                 </section>
 
                 <!-- Daily Review Velocity (Dot Progression Chart) -->
-                <section class="p-5 border rounded-lg space-y-3" style="background: var(--bg-surface); border-color: var(--border-color);">
+                <section class="p-4 sm:p-5 border rounded-lg space-y-3 min-w-0 overflow-hidden" style="background: var(--bg-surface); border-color: var(--border-color);">
                     <div class="flex items-center gap-2">
-                        <TrendingUp class="w-4 h-4 opacity-75" />
+                        <TrendingUp class="w-4 h-4 opacity-75 shrink-0" />
                         <h2 class="text-sm font-bold">Daily Review Progression</h2>
                     </div>
                     <ActivityDotChart
@@ -349,22 +349,22 @@ onMounted(fetchStatistics);
                 </section>
 
                 <!-- Radar Chart & Top Decks Bar Chart -->
-                <section class="grid lg:grid-cols-2 gap-4">
-                    <div class="p-5 border rounded-lg space-y-3" style="background: var(--bg-surface); border-color: var(--border-color);">
+                <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div class="p-4 sm:p-5 border rounded-lg space-y-3 min-w-0 overflow-hidden" style="background: var(--bg-surface); border-color: var(--border-color);">
                         <div class="flex items-center gap-2">
-                            <Radar class="w-4 h-4 opacity-75" />
+                            <Radar class="w-4 h-4 opacity-75 shrink-0" />
                             <h2 class="text-sm font-bold">Study Balance Radar</h2>
                         </div>
                         <MasteryRadarChart :metrics="radarMetrics" />
                     </div>
 
-                    <div class="p-5 border rounded-lg space-y-3" style="background: var(--bg-surface); border-color: var(--border-color);">
-                        <div class="flex items-center justify-between">
-                            <div class="flex items-center gap-2">
-                                <BarChart3 class="w-4 h-4 opacity-75" />
-                                <h2 class="text-sm font-bold">Top Decks by Mastery</h2>
+                    <div class="p-4 sm:p-5 border rounded-lg space-y-3 min-w-0 overflow-hidden" style="background: var(--bg-surface); border-color: var(--border-color);">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <BarChart3 class="w-4 h-4 opacity-75 shrink-0" />
+                                <h2 class="text-sm font-bold truncate">Top Decks by Mastery</h2>
                             </div>
-                            <span class="text-[11px] opacity-65">Top {{ topBarDecks.length }}</span>
+                            <span class="text-[11px] opacity-65 shrink-0">Top {{ topBarDecks.length }}</span>
                         </div>
 
                         <div v-if="topBarDecks.length === 0" class="py-10 text-center text-xs opacity-70">
@@ -375,10 +375,10 @@ onMounted(fetchStatistics);
                 </section>
 
                 <!-- 365-Day Activity Heatmap -->
-                <section class="p-5 border rounded-lg space-y-4" style="background: var(--bg-surface); border-color: var(--border-color);">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
+                <section class="p-4 sm:p-5 border rounded-lg space-y-3.5 sm:space-y-4 min-w-0" style="background: var(--bg-surface); border-color: var(--border-color);">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2">
                         <div class="flex items-center gap-2">
-                            <Calendar class="w-4 h-4 opacity-75" />
+                            <Calendar class="w-4 h-4 opacity-75 shrink-0" />
                             <h2 class="text-sm font-bold">365-Day Study Activity</h2>
                         </div>
 
@@ -387,7 +387,7 @@ onMounted(fetchStatistics);
                                 <strong>{{ hoveredDay.date }}</strong>: {{ hoveredDay.entries_reviewed }} entries reviewed ·
                                 {{ hoveredDay.sessions_completed }} sessions ({{ Math.round(hoveredDay.study_seconds / 60) }}m)
                             </span>
-                            <span v-else class="opacity-65">Hover any square to inspect daily telemetry</span>
+                            <span v-else class="opacity-65">Tap or hover any square to inspect daily telemetry</span>
                         </div>
                     </div>
 
@@ -403,6 +403,7 @@ onMounted(fetchStatistics);
                                     :key="day.date"
                                     @mouseenter="hoveredDay = day"
                                     @mouseleave="hoveredDay = null"
+                                    @click="hoveredDay = day"
                                     class="w-3 h-3 rounded-sm cursor-pointer transition-transform hover:scale-125"
                                     :style="getCellStyle(day)"
                                     :title="`${day.date}: ${day.entries_reviewed} reviewed`"
@@ -423,23 +424,23 @@ onMounted(fetchStatistics);
                 </section>
 
                 <!-- Per-Deck Mastery Breakdown -->
-                <section class="p-5 border rounded-lg space-y-4" style="background: var(--bg-surface); border-color: var(--border-color);">
-                    <div class="flex flex-wrap items-center justify-between gap-3">
-                        <div>
+                <section class="p-4 sm:p-5 border rounded-lg space-y-4 min-w-0" style="background: var(--bg-surface); border-color: var(--border-color);">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="min-w-0">
                             <h2 class="text-sm font-bold flex items-center gap-2">
-                                <Award class="w-4 h-4 opacity-75" /> Per-Deck Mastery Breakdown
+                                <Award class="w-4 h-4 opacity-75 shrink-0" /> Per-Deck Mastery Breakdown
                             </h2>
-                            <p class="text-xs opacity-70 mt-0.5">
+                            <p class="text-xs opacity-70 mt-0.5 leading-relaxed">
                                 Distribution of Mastered, Learning, Lapsed, and New entries per deck.
                             </p>
                         </div>
 
                         <!-- Legend -->
-                        <div class="flex flex-wrap gap-3 text-xs opacity-80">
-                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Mastered</span>
-                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-sky-500" /> Learning</span>
-                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500" /> Lapsed</span>
-                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-zinc-400" /> New</span>
+                        <div class="flex flex-wrap gap-x-3 gap-y-1.5 text-xs opacity-80 shrink-0">
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" /> Mastered</span>
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0" /> Learning</span>
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0" /> Lapsed</span>
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-zinc-400 shrink-0" /> New</span>
                         </div>
                     </div>
 
@@ -458,15 +459,15 @@ onMounted(fetchStatistics);
                         @reset="resetFilters"
                     />
 
-                    <div v-if="deckStats.length === 0" class="p-8 border rounded text-center space-y-2" style="border-color: var(--border-color);">
+                    <div v-if="deckStats.length === 0" class="p-8 border rounded-lg text-center space-y-2" style="border-color: var(--border-color);">
                         <Layers class="w-7 h-7 mx-auto opacity-50" />
                         <div class="text-sm font-semibold">No decks in this view</div>
                         <p class="text-xs opacity-70">Create or clone a deck to start tracking mastery progress.</p>
                     </div>
 
-                    <div v-else-if="filteredDecks.length === 0" class="p-6 border rounded text-center space-y-2" style="border-color: var(--border-color);">
+                    <div v-else-if="filteredDecks.length === 0" class="p-6 border rounded-lg text-center space-y-2.5" style="border-color: var(--border-color);">
                         <p class="text-sm opacity-75">No decks match your current search or filter criteria.</p>
-                        <button type="button" @click="resetFilters" class="px-3 py-1.5 border rounded text-xs font-medium">
+                        <button type="button" @click="resetFilters" class="px-4 py-2 min-h-[40px] border rounded text-xs font-medium" style="border-color: var(--border-color);">
                             Clear Filters
                         </button>
                     </div>
@@ -475,26 +476,26 @@ onMounted(fetchStatistics);
                         <div
                             v-for="item in paginatedDecks"
                             :key="item.deck_id"
-                            class="p-4 border rounded-lg space-y-2.5"
+                            class="p-3.5 sm:p-4 border rounded-lg space-y-2.5 min-w-0"
                             style="border-color: var(--border-color);"
                         >
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <div>
-                                    <Link :href="route('decks.show', item.deck_id)" class="font-bold text-sm hover:underline">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <div class="min-w-0">
+                                    <Link :href="route('decks.show', item.deck_id)" class="font-bold text-sm hover:underline break-words">
                                         {{ item.title }}
                                     </Link>
-                                    <span class="ml-2 text-[11px] uppercase opacity-65">
+                                    <span class="block sm:inline sm:ml-2 text-[11px] uppercase opacity-65 mt-0.5 sm:mt-0">
                                         {{ item.mode }} · {{ item.entries_count }} entries
                                     </span>
                                 </div>
 
-                                <div class="flex items-center gap-3">
+                                <div class="flex items-center justify-between sm:justify-end gap-3 shrink-0">
                                     <span class="text-xs font-bold text-emerald-500">
                                         {{ item.mastery_percent }}% Mastered
                                     </span>
                                     <Link
                                         :href="route('study.session', { decks: item.deck_id })"
-                                        class="px-2.5 py-1 border rounded text-xs font-semibold hover:opacity-80"
+                                        class="px-3 py-1.5 min-h-[36px] inline-flex items-center justify-center border rounded-md text-xs font-semibold hover:opacity-80"
                                         style="border-color: var(--border-color);"
                                     >
                                         Study
@@ -521,7 +522,7 @@ onMounted(fetchStatistics);
                                 />
                             </div>
 
-                            <div class="grid grid-cols-4 gap-2 text-[11px] opacity-80">
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-1 text-[11px] opacity-80">
                                 <div>Mastered: <strong>{{ item.mastery.mastered }}</strong></div>
                                 <div>Learning: <strong>{{ item.mastery.learning }}</strong></div>
                                 <div>Lapsed: <strong>{{ item.mastery.lapsed }}</strong></div>

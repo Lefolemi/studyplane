@@ -96,14 +96,14 @@ const filteredRecentDecks = computed(() => {
 
 <template>
     <AuthenticatedLayout>
-        <div class="max-w-6xl mx-auto space-y-6">
+        <div class="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5 sm:space-y-6">
             <!-- Hero Command Header Banner -->
             <header
-                class="p-5 sm:p-6 border rounded-xl relative overflow-hidden"
+                class="p-4 sm:p-6 border rounded-xl relative overflow-hidden"
                 style="background: var(--bg-surface); border-color: var(--border-color);"
             >
-                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-                    <div class="space-y-2 max-w-2xl">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5">
+                    <div class="space-y-2 max-w-2xl min-w-0">
                         <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider opacity-75">
                             <span
                                 class="px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1"
@@ -111,14 +111,14 @@ const filteredRecentDecks = computed(() => {
                             >
                                 <Sparkles class="w-3 h-3" /> Command Center
                             </span>
-                            <span>{{ dashboard.summary.total_decks }} Decks · {{ dashboard.summary.total_entries }} Total Entries</span>
+                            <span>{{ dashboard.summary.total_decks }} Decks · {{ dashboard.summary.total_entries }} Entries</span>
                         </div>
 
-                        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                        <h1 class="text-xl sm:text-3xl font-extrabold tracking-tight break-words">
                             Welcome back, {{ user?.name }}
                         </h1>
 
-                        <p class="text-xs sm:text-sm opacity-80">
+                        <p class="text-xs sm:text-sm opacity-80 leading-relaxed">
                             {{ dashboard.due_entries_count > 0
                                 ? `You have ${dashboard.due_entries_count} spaced-repetition cards due for review right now.`
                                 : dashboard.streak.studied_today
@@ -127,22 +127,22 @@ const filteredRecentDecks = computed(() => {
                         </p>
                     </div>
 
-                    <!-- Primary Action Cluster -->
-                    <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <!-- Primary Action Cluster (Full-width on mobile for easy thumb taps) -->
+                    <div class="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 shrink-0 w-full lg:w-auto">
                         <Link
                             :href="route('editor.create')"
-                            class="px-4 py-2.5 border rounded-lg text-xs font-semibold flex items-center gap-1.5 hover:opacity-85 transition"
+                            class="w-full sm:w-auto justify-center px-4 py-2.5 min-h-[42px] border rounded-lg text-xs font-semibold flex items-center gap-1.5 hover:opacity-85 transition"
                             style="border-color: var(--border-color); background: var(--bg-primary);"
                         >
-                            <PlusCircle class="w-4 h-4" /> Create Deck
+                            <PlusCircle class="w-4 h-4 shrink-0" /> Create Deck
                         </Link>
 
                         <Link
                             :href="route('study.session', { due_only: dashboard.due_entries_count > 0 ? 1 : 0 })"
-                            class="px-4 py-2.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 hover:opacity-90 transition shadow-sm"
+                            class="w-full sm:w-auto justify-center px-4 py-2.5 min-h-[42px] rounded-lg text-xs font-semibold flex items-center gap-1.5 hover:opacity-90 transition shadow-sm"
                             style="background: var(--accent-primary); color: var(--accent-text);"
                         >
-                            <Play class="w-4 h-4" />
+                            <Play class="w-4 h-4 shrink-0" />
                             {{ dashboard.due_entries_count > 0
                                 ? `Review Due (${dashboard.due_entries_count})`
                                 : 'Start Study Session' }}
@@ -151,7 +151,7 @@ const filteredRecentDecks = computed(() => {
                 </div>
 
                 <!-- Daily Goal Progress Strip -->
-                <div class="mt-5 pt-4 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-3" style="border-color: var(--border-color);">
+                <div class="mt-4 sm:mt-5 pt-3.5 sm:pt-4 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3" style="border-color: var(--border-color);">
                     <div class="flex items-center gap-2 text-xs">
                         <CheckCircle2 v-if="dailyGoalPercent >= 100" class="w-4 h-4 text-emerald-500 shrink-0" />
                         <Clock v-else class="w-4 h-4 opacity-70 shrink-0" />
@@ -177,36 +177,36 @@ const filteredRecentDecks = computed(() => {
             <!-- Unverified Tier 1 Notice -->
             <div
                 v-if="user && !user.email_verified_at && !user.is_verified"
-                class="p-4 border rounded-lg flex flex-wrap items-center justify-between gap-3 text-xs"
+                class="p-3.5 sm:p-4 border rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
                 style="background: var(--bg-surface); border-color: var(--accent-primary);"
             >
-                <div>
+                <div class="leading-relaxed">
                     <strong>Tier 1 Account (Unverified Email):</strong> You can author private decks and study locally. Verify your email to unlock public publishing, cloning, voting, and comments.
                 </div>
-                <Link :href="route('profile.edit')" class="underline font-bold shrink-0">
+                <Link :href="route('profile.edit')" class="underline font-bold shrink-0 self-start sm:self-center py-1">
                     Verify Email &rarr;
                 </Link>
             </div>
 
             <!-- 5-Card Executive KPI Strip -->
-            <section class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
-                <div class="p-4 border rounded-lg space-y-1" style="background: var(--bg-surface); border-color: var(--border-color);">
-                    <div class="flex items-center justify-between text-xs opacity-75">
-                        <span>Current Streak</span>
-                        <Flame class="w-4 h-4 text-orange-500" />
+            <section class="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-4">
+                <div class="p-3.5 sm:p-4 border rounded-lg space-y-1 min-w-0" style="background: var(--bg-surface); border-color: var(--border-color);">
+                    <div class="flex items-center justify-between gap-1 text-xs opacity-75">
+                        <span class="truncate">Current Streak</span>
+                        <Flame class="w-4 h-4 text-orange-500 shrink-0" />
                     </div>
-                    <div class="text-2xl font-extrabold">{{ dashboard.streak.current_streak }}d</div>
-                    <div class="text-[11px] opacity-70">
+                    <div class="text-xl sm:text-2xl font-extrabold">{{ dashboard.streak.current_streak }}d</div>
+                    <div class="text-[11px] opacity-70 truncate">
                         Best: {{ dashboard.streak.longest_streak }} days
                     </div>
                 </div>
 
-                <div class="p-4 border rounded-lg space-y-1" style="background: var(--bg-surface); border-color: var(--border-color);">
-                    <div class="flex items-center justify-between text-xs opacity-75">
-                        <span>Due Queue</span>
-                        <Layers class="w-4 h-4 text-sky-500" />
+                <div class="p-3.5 sm:p-4 border rounded-lg space-y-1 min-w-0" style="background: var(--bg-surface); border-color: var(--border-color);">
+                    <div class="flex items-center justify-between gap-1 text-xs opacity-75">
+                        <span class="truncate">Due Queue</span>
+                        <Layers class="w-4 h-4 text-sky-500 shrink-0" />
                     </div>
-                    <div class="text-2xl font-extrabold">{{ dashboard.due_entries_count }}</div>
+                    <div class="text-xl sm:text-2xl font-extrabold">{{ dashboard.due_entries_count }}</div>
                     <div class="text-[11px]">
                         <Link :href="route('study.session', { due_only: 1 })" class="underline opacity-80 hover:opacity-100">
                             Review now &rarr;
@@ -214,34 +214,34 @@ const filteredRecentDecks = computed(() => {
                     </div>
                 </div>
 
-                <div class="p-4 border rounded-lg space-y-1" style="background: var(--bg-surface); border-color: var(--border-color);">
-                    <div class="flex items-center justify-between text-xs opacity-75">
-                        <span>Library Mastery</span>
-                        <Award class="w-4 h-4 text-emerald-500" />
+                <div class="p-3.5 sm:p-4 border rounded-lg space-y-1 min-w-0" style="background: var(--bg-surface); border-color: var(--border-color);">
+                    <div class="flex items-center justify-between gap-1 text-xs opacity-75">
+                        <span class="truncate">Library Mastery</span>
+                        <Award class="w-4 h-4 text-emerald-500 shrink-0" />
                     </div>
-                    <div class="text-2xl font-extrabold">{{ masteryPercent }}%</div>
-                    <div class="text-[11px] opacity-70">
+                    <div class="text-xl sm:text-2xl font-extrabold">{{ masteryPercent }}%</div>
+                    <div class="text-[11px] opacity-70 truncate">
                         {{ dashboard.summary.mastery.mastered }} / {{ dashboard.summary.total_entries }} mastered
                     </div>
                 </div>
 
-                <div class="p-4 border rounded-lg space-y-1" style="background: var(--bg-surface); border-color: var(--border-color);">
-                    <div class="flex items-center justify-between text-xs opacity-75">
-                        <span>Quiz Accuracy</span>
-                        <Target class="w-4 h-4 text-violet-500" />
+                <div class="p-3.5 sm:p-4 border rounded-lg space-y-1 min-w-0" style="background: var(--bg-surface); border-color: var(--border-color);">
+                    <div class="flex items-center justify-between gap-1 text-xs opacity-75">
+                        <span class="truncate">Quiz Accuracy</span>
+                        <Target class="w-4 h-4 text-violet-500 shrink-0" />
                     </div>
-                    <div class="text-2xl font-extrabold">{{ dashboard.summary.quiz_accuracy_percent }}%</div>
-                    <div class="text-[11px] opacity-70">
+                    <div class="text-xl sm:text-2xl font-extrabold">{{ dashboard.summary.quiz_accuracy_percent }}%</div>
+                    <div class="text-[11px] opacity-70 truncate">
                         {{ dashboard.summary.total_quiz_correct }}/{{ dashboard.summary.total_quiz_answered }} correct
                     </div>
                 </div>
 
-                <div class="col-span-2 lg:col-span-1 p-4 border rounded-lg space-y-1" style="background: var(--bg-surface); border-color: var(--border-color);">
-                    <div class="flex items-center justify-between text-xs opacity-75">
-                        <span>Total Focus</span>
-                        <Trophy class="w-4 h-4 text-amber-500" />
+                <div class="col-span-2 lg:col-span-1 p-3.5 sm:p-4 border rounded-lg space-y-1 min-w-0" style="background: var(--bg-surface); border-color: var(--border-color);">
+                    <div class="flex items-center justify-between gap-1 text-xs opacity-75">
+                        <span class="truncate">Total Focus</span>
+                        <Trophy class="w-4 h-4 text-amber-500 shrink-0" />
                     </div>
-                    <div class="text-2xl font-extrabold">{{ formattedFocusTime }}</div>
+                    <div class="text-xl sm:text-2xl font-extrabold">{{ formattedFocusTime }}</div>
                     <div class="text-[11px]">
                         <Link :href="route('statistics.index')" class="underline opacity-80 hover:opacity-100">
                             Full analytics &rarr;
@@ -251,12 +251,12 @@ const filteredRecentDecks = computed(() => {
             </section>
 
             <!-- Visual Telemetry Row: 14-Day Activity Chart + Library Mastery Snapshot -->
-            <section class="grid lg:grid-cols-3 gap-4">
+            <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <!-- 14-Day Velocity Chart (2 columns) -->
-                <div class="lg:col-span-2 p-5 border rounded-lg space-y-3" style="background: var(--bg-surface); border-color: var(--border-color);">
-                    <div class="flex items-center justify-between">
+                <div class="lg:col-span-2 min-w-0 overflow-hidden p-4 sm:p-5 border rounded-lg space-y-3" style="background: var(--bg-surface); border-color: var(--border-color);">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-2">
-                            <TrendingUp class="w-4 h-4 opacity-75" />
+                            <TrendingUp class="w-4 h-4 opacity-75 shrink-0" />
                             <h2 class="text-sm font-bold">14-Day Review Velocity</h2>
                         </div>
                         <Link :href="route('statistics.index')" class="text-xs font-semibold underline flex items-center gap-1">
@@ -272,11 +272,11 @@ const filteredRecentDecks = computed(() => {
                 </div>
 
                 <!-- Library Mastery Snapshot & Quick Shortcuts (1 column) -->
-                <div class="p-5 border rounded-lg flex flex-col justify-between gap-4" style="background: var(--bg-surface); border-color: var(--border-color);">
+                <div class="min-w-0 p-4 sm:p-5 border rounded-lg flex flex-col justify-between gap-4" style="background: var(--bg-surface); border-color: var(--border-color);">
                     <div class="space-y-3">
                         <div class="flex items-center justify-between">
                             <h2 class="text-sm font-bold flex items-center gap-2">
-                                <Award class="w-4 h-4 opacity-75" /> Library Mastery
+                                <Award class="w-4 h-4 opacity-75 shrink-0" /> Library Mastery
                             </h2>
                             <span class="text-xs font-extrabold text-emerald-500">{{ masteryPercent }}%</span>
                         </div>
@@ -302,27 +302,27 @@ const filteredRecentDecks = computed(() => {
 
                         <!-- 4-State Breakdown -->
                         <div class="grid grid-cols-2 gap-2 pt-1 text-xs">
-                            <div class="p-2 rounded border flex items-center justify-between" style="border-color: var(--border-color);">
-                                <span class="flex items-center gap-1.5 opacity-80">
-                                    <span class="w-2 h-2 rounded-full bg-emerald-500" /> Mastered
+                            <div class="p-2 rounded border flex items-center justify-between gap-1" style="border-color: var(--border-color);">
+                                <span class="flex items-center gap-1.5 opacity-80 truncate">
+                                    <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0" /> Mastered
                                 </span>
                                 <strong>{{ dashboard.summary.mastery.mastered }}</strong>
                             </div>
-                            <div class="p-2 rounded border flex items-center justify-between" style="border-color: var(--border-color);">
-                                <span class="flex items-center gap-1.5 opacity-80">
-                                    <span class="w-2 h-2 rounded-full bg-sky-500" /> Learning
+                            <div class="p-2 rounded border flex items-center justify-between gap-1" style="border-color: var(--border-color);">
+                                <span class="flex items-center gap-1.5 opacity-80 truncate">
+                                    <span class="w-2 h-2 rounded-full bg-sky-500 shrink-0" /> Learning
                                 </span>
                                 <strong>{{ dashboard.summary.mastery.learning }}</strong>
                             </div>
-                            <div class="p-2 rounded border flex items-center justify-between" style="border-color: var(--border-color);">
-                                <span class="flex items-center gap-1.5 opacity-80">
-                                    <span class="w-2 h-2 rounded-full bg-amber-500" /> Lapsed
+                            <div class="p-2 rounded border flex items-center justify-between gap-1" style="border-color: var(--border-color);">
+                                <span class="flex items-center gap-1.5 opacity-80 truncate">
+                                    <span class="w-2 h-2 rounded-full bg-amber-500 shrink-0" /> Lapsed
                                 </span>
                                 <strong>{{ dashboard.summary.mastery.lapsed }}</strong>
                             </div>
-                            <div class="p-2 rounded border flex items-center justify-between" style="border-color: var(--border-color);">
-                                <span class="flex items-center gap-1.5 opacity-80">
-                                    <span class="w-2 h-2 rounded-full bg-zinc-400" /> New
+                            <div class="p-2 rounded border flex items-center justify-between gap-1" style="border-color: var(--border-color);">
+                                <span class="flex items-center gap-1.5 opacity-80 truncate">
+                                    <span class="w-2 h-2 rounded-full bg-zinc-400 shrink-0" /> New
                                 </span>
                                 <strong>{{ dashboard.summary.mastery.new }}</strong>
                             </div>
@@ -333,17 +333,17 @@ const filteredRecentDecks = computed(() => {
                     <div class="pt-3 border-t grid grid-cols-2 gap-2 text-xs" style="border-color: var(--border-color);">
                         <Link
                             :href="route('decks.index')"
-                            class="px-3 py-2 border rounded font-semibold flex items-center justify-center gap-1.5 hover:opacity-80"
+                            class="px-3 py-2.5 min-h-[40px] border rounded font-semibold flex items-center justify-center gap-1.5 hover:opacity-80"
                             style="border-color: var(--border-color);"
                         >
-                            <FolderKanban class="w-3.5 h-3.5" /> My Library
+                            <FolderKanban class="w-3.5 h-3.5 shrink-0" /> My Library
                         </Link>
                         <Link
                             :href="route('explore.index')"
-                            class="px-3 py-2 border rounded font-semibold flex items-center justify-center gap-1.5 hover:opacity-80"
+                            class="px-3 py-2.5 min-h-[40px] border rounded font-semibold flex items-center justify-center gap-1.5 hover:opacity-80"
                             style="border-color: var(--border-color);"
                         >
-                            <Compass class="w-3.5 h-3.5" /> Explore
+                            <Compass class="w-3.5 h-3.5 shrink-0" /> Explore
                         </Link>
                     </div>
                 </div>
@@ -351,44 +351,49 @@ const filteredRecentDecks = computed(() => {
 
             <!-- Recent Personal Decks -->
             <section class="space-y-3">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <h2 class="text-sm font-bold uppercase tracking-wider opacity-75">Recent Personal Decks</h2>
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="text-sm font-bold uppercase tracking-wider opacity-75">Recent Personal Decks</h2>
+                        <Link :href="route('decks.index')" class="sm:hidden text-xs font-semibold underline flex items-center gap-1 shrink-0">
+                            All Decks <ArrowRight class="w-3.5 h-3.5" />
+                        </Link>
+                    </div>
 
-                    <div class="flex items-center gap-3">
-                        <div v-if="dashboard.recent_decks.length > 0" class="relative w-48 sm:w-56">
+                    <div class="flex items-center gap-3 w-full sm:w-auto">
+                        <div v-if="dashboard.recent_decks.length > 0" class="relative w-full sm:w-56">
                             <Search class="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 opacity-50 pointer-events-none" />
                             <input
                                 v-model="quickSearch"
                                 type="text"
                                 placeholder="Quick filter recent..."
-                                class="w-full pl-8 pr-7 py-1 border rounded text-xs"
+                                class="w-full pl-8 pr-8 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 border rounded text-xs"
                                 style="background: var(--bg-surface); border-color: var(--border-color);"
                             />
                             <button
                                 v-if="quickSearch"
                                 type="button"
                                 @click="quickSearch = ''"
-                                class="absolute right-2 top-1/2 -translate-y-1/2 opacity-60 hover:opacity-100"
+                                class="absolute right-2.5 top-1/2 -translate-y-1/2 opacity-60 hover:opacity-100 p-1"
                             >
-                                <X class="w-3 h-3" />
+                                <X class="w-3.5 h-3.5" />
                             </button>
                         </div>
 
-                        <Link :href="route('decks.index')" class="text-xs font-semibold underline flex items-center gap-1 shrink-0">
+                        <Link :href="route('decks.index')" class="hidden sm:flex text-xs font-semibold underline items-center gap-1 shrink-0">
                             All Library Decks <ArrowRight class="w-3.5 h-3.5" />
                         </Link>
                     </div>
                 </div>
 
-                <div v-if="dashboard.recent_decks.length === 0" class="p-8 border rounded-lg text-center space-y-2" style="background: var(--bg-surface); border-color: var(--border-color);">
+                <div v-if="dashboard.recent_decks.length === 0" class="p-6 sm:p-8 border rounded-lg text-center space-y-2" style="background: var(--bg-surface); border-color: var(--border-color);">
                     <Layers class="w-7 h-7 mx-auto opacity-50" />
                     <div class="text-sm font-semibold">Your deck library is empty</div>
                     <p class="text-xs opacity-70">Create your first Flashcard or Quiz deck, or clone one from Explore.</p>
-                    <div class="pt-2 flex justify-center gap-2">
-                        <Link :href="route('editor.create')" class="px-3.5 py-1.5 rounded text-xs font-semibold" style="background: var(--accent-primary); color: var(--accent-text);">
+                    <div class="pt-2 flex flex-col sm:flex-row justify-center gap-2">
+                        <Link :href="route('editor.create')" class="px-4 py-2.5 rounded text-xs font-semibold" style="background: var(--accent-primary); color: var(--accent-text);">
                             Create Deck
                         </Link>
-                        <Link :href="route('explore.index')" class="px-3.5 py-1.5 border rounded text-xs font-semibold" style="border-color: var(--border-color);">
+                        <Link :href="route('explore.index')" class="px-4 py-2.5 border rounded text-xs font-semibold" style="border-color: var(--border-color);">
                             Browse Explore
                         </Link>
                     </div>
@@ -398,17 +403,17 @@ const filteredRecentDecks = computed(() => {
                     No recent decks match "{{ quickSearch }}".
                 </div>
 
-                <div v-else class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                     <div
                         v-for="deck in filteredRecentDecks"
                         :key="deck.id"
-                        class="p-4 border rounded-lg flex flex-col justify-between gap-3"
+                        class="p-4 border rounded-lg flex flex-col justify-between gap-3 min-w-0"
                         style="background: var(--bg-surface); border-color: var(--border-color);"
                     >
                         <div class="space-y-1">
-                            <div class="flex items-center justify-between text-[11px] uppercase opacity-70">
-                                <span>{{ deck.mode }} · {{ deck.visibility }}</span>
-                                <span v-if="deck.folder" class="truncate max-w-[110px]">{{ deck.folder.name }}</span>
+                            <div class="flex items-center justify-between gap-2 text-[11px] uppercase opacity-70">
+                                <span class="shrink-0">{{ deck.mode }} · {{ deck.visibility }}</span>
+                                <span v-if="deck.folder" class="truncate max-w-[120px]">{{ deck.folder.name }}</span>
                             </div>
                             <Link :href="route('decks.show', deck.id)" class="font-bold text-sm hover:underline line-clamp-1 block">
                                 {{ deck.title }}
@@ -422,7 +427,7 @@ const filteredRecentDecks = computed(() => {
                             <span class="opacity-70">{{ deck.entries_count ?? 0 }} items</span>
                             <Link
                                 :href="route('study.session', { decks: deck.id })"
-                                class="font-semibold underline flex items-center gap-1"
+                                class="font-semibold underline flex items-center gap-1 py-1"
                             >
                                 <Play class="w-3 h-3" /> Study
                             </Link>
@@ -433,12 +438,12 @@ const filteredRecentDecks = computed(() => {
 
             <!-- Recommended Community Decks -->
             <section class="space-y-3">
-                <div class="flex items-center justify-between">
+                <div class="flex items-center justify-between gap-2">
                     <h2 class="text-sm font-bold uppercase tracking-wider opacity-75 flex items-center gap-1.5">
-                        <Sparkles class="w-3.5 h-3.5" /> Recommended From Community
+                        <Sparkles class="w-3.5 h-3.5 shrink-0" /> Recommended From Community
                     </h2>
-                    <Link :href="route('explore.index')" class="text-xs font-semibold underline flex items-center gap-1">
-                        Explore Marketplace <Compass class="w-3.5 h-3.5" />
+                    <Link :href="route('explore.index')" class="text-xs font-semibold underline flex items-center gap-1 shrink-0">
+                        Explore <Compass class="w-3.5 h-3.5" />
                     </Link>
                 </div>
 
@@ -446,15 +451,15 @@ const filteredRecentDecks = computed(() => {
                     No community recommendations available right now.
                 </div>
 
-                <div v-else class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                     <div
                         v-for="deck in dashboard.recommended_decks.slice(0, 4)"
                         :key="'rec-' + deck.id"
-                        class="p-4 border rounded-lg flex flex-col justify-between gap-3"
+                        class="p-4 border rounded-lg flex flex-col justify-between gap-3 min-w-0"
                         style="background: var(--bg-surface); border-color: var(--border-color);"
                     >
                         <div class="space-y-1">
-                            <div class="text-[11px] uppercase opacity-70">
+                            <div class="text-[11px] uppercase opacity-70 truncate">
                                 {{ deck.mode }} · {{ deck.category || 'General' }}
                             </div>
                             <Link :href="route('explore.show', deck.id)" class="font-bold text-sm hover:underline line-clamp-1 block">
@@ -465,9 +470,9 @@ const filteredRecentDecks = computed(() => {
                             </p>
                         </div>
 
-                        <div class="pt-2 border-t flex items-center justify-between text-xs" style="border-color: var(--border-color);">
+                        <div class="pt-2 border-t flex items-center justify-between gap-2 text-xs" style="border-color: var(--border-color);">
                             <span class="opacity-70 truncate">@{{ deck.user?.username || deck.user?.name || 'student' }}</span>
-                            <button type="button" @click="previewDeck = deck" class="font-semibold underline">
+                            <button type="button" @click="previewDeck = deck" class="font-semibold underline shrink-0 py-1">
                                 Quick Info
                             </button>
                         </div>
@@ -497,7 +502,7 @@ const filteredRecentDecks = computed(() => {
                 <button
                     type="button"
                     @click="previewDeck = null"
-                    class="px-3.5 py-2 border rounded text-xs font-medium"
+                    class="w-full sm:w-auto px-3.5 py-2.5 sm:py-2 border rounded text-xs font-medium text-center"
                     style="border-color: var(--border-color); background: var(--bg-surface);"
                 >
                     Close
@@ -505,7 +510,7 @@ const filteredRecentDecks = computed(() => {
                 <Link
                     v-if="previewDeck"
                     :href="route('explore.show', previewDeck.id)"
-                    class="px-4 py-2 rounded text-xs font-semibold"
+                    class="w-full sm:w-auto px-4 py-2.5 sm:py-2 rounded text-xs font-semibold text-center"
                     style="background: var(--accent-primary); color: var(--accent-text);"
                 >
                     Open Full Deck &rarr;
